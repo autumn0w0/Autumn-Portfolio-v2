@@ -122,7 +122,8 @@ export const skills = [
     flavor: 'A balanced blade. It grows keener with every epoch.',
     description:
       'Designing, training, and evaluating machine learning models to solve real-world problems with a strong focus on performance, robustness, and deployment readiness.',
-    tools: ['Scikit-learn', 'XGBoost'],
+    tools: ['Scikit-learn', 'XGBoost', 'SHAP'],
+    related: ['warden', 'kravings'],
   },
   {
     key: 'greatsword',
@@ -132,8 +133,8 @@ export const skills = [
     flavor: 'Heavy, many-layered steel. Slow to forge, devastating once trained.',
     description:
       'Building neural network architectures including CNNs, RNNs, and Transformers for computer vision, sequence modeling, and representation learning.',
-    tools: ['PyTorch', 'TensorFlow', 'Keras'],
-    related: ['pneumonia'],
+    tools: ['PyTorch', 'TensorFlow', 'Keras', 'KerasTuner', 'EfficientNet', 'torchaudio', 'Google Cloud TPU'],
+    related: ['pneumonia', 'deepfake'],
   },
   {
     key: 'staff',
@@ -143,7 +144,8 @@ export const skills = [
     flavor: 'Channels the knowledge of a thousand tomes, and cites its sources.',
     description:
       'Developing LLM-based systems using prompt engineering, vector databases, and RAG pipelines to create intelligent, context-aware applications.',
-    tools: ['Hugging Face', 'LangChain', 'LlamaIndex', 'OpenAI API', 'Anthropic API', 'FAISS', 'Weaviate'],
+    tools: ['Hugging Face', 'LangChain', 'LangGraph', 'LlamaIndex', 'OpenAI API', 'Anthropic API', 'Gemini', 'Cohere', 'Langfuse', 'FAISS', 'Weaviate', 'pgvector'],
+    related: ['threadline', 'botsmith', 'rala', 'pulseboard'],
   },
   {
     key: 'bow',
@@ -153,8 +155,8 @@ export const skills = [
     flavor: 'Finds the signal from very far away.',
     description:
       'Analyzing and modeling complex datasets to extract insights, build predictive systems, and support data-driven decision making.',
-    tools: ['Pandas', 'NumPy', 'Matplotlib', 'Seaborn', 'Plotly'],
-    related: ['pulseboard'],
+    tools: ['Pandas', 'NumPy', 'SciPy', 'Matplotlib', 'Seaborn', 'Plotly'],
+    related: ['pulseboard', 'warden', 'kravings'],
   },
   {
     key: 'maul',
@@ -164,7 +166,8 @@ export const skills = [
     flavor: 'Not elegant. Moves an enormous amount of data anyway.',
     description:
       'Designing efficient data pipelines, storage layers, and processing workflows to handle structured and unstructured data at scale.',
-    tools: ['MongoDB', 'PostgreSQL', 'Redis'],
+    tools: ['MongoDB', 'PostgreSQL', 'pgvector', 'Redis', 'Supabase', 'Alembic'],
+    related: ['pulseboard', 'rala'],
   },
   {
     key: 'shield',
@@ -174,7 +177,8 @@ export const skills = [
     flavor: 'Every request goes out. Every response comes back.',
     description:
       'Engineering scalable backend services and APIs using Python and FastAPI to support AI workflows, analytics, and production systems.',
-    tools: ['FastAPI', 'Node.js', 'REST APIs'],
+    tools: ['FastAPI', 'Node.js', 'Express', 'Fastify', 'REST APIs', 'Prisma', 'SQLAlchemy', 'Socket.IO', 'BullMQ'],
+    related: ['warden', 'pulseboard', 'rala'],
   },
   {
     key: 'armor',
@@ -184,7 +188,8 @@ export const skills = [
     flavor: 'One blade for the model, one for the product. They strike together.',
     description:
       'Building end-to-end AI-powered products by combining models, data, systems, and UX into impactful, production-ready solutions.',
-    tools: ['Docker', 'AWS', 'MLflow', 'Git', 'GitHub'],
+    tools: ['Docker', 'AWS', 'Vercel', 'Railway', 'Turborepo', 'MLflow', 'Git', 'GitHub'],
+    related: ['rala', 'warden', 'threadline'],
   },
   {
     key: 'tome',
@@ -194,7 +199,8 @@ export const skills = [
     flavor: 'Half the pages are failed experiments. That is the useful half.',
     description:
       'Exploring new ideas through research, experimentation, and model evaluation with experience in academic and applied research environments.',
-    tools: ['Jupyter Notebook', 'Google Colab'],
+    tools: ['Jupyter Notebook', 'Google Colab', 'pytest', 'Model evaluation (EER, ROC)'],
+    related: ['deepfake', 'pneumonia'],
   },
   {
     key: 'ring',
@@ -204,7 +210,28 @@ export const skills = [
     flavor: 'It finds its mark before you do.',
     description: 'Working with images and video: object detection, tracking, and landmark estimation.',
     tools: ['OpenCV', 'YOLO', 'MediaPipe'],
-    related: ['pneumonia'],
+    related: ['rala', 'pneumonia'],
+  },
+  {
+    key: 'fan',
+    name: "Showrunner's War Fan",
+    type: 'War Fan',
+    domain: 'Content Creation & Design',
+    flavor: 'It opens with a flourish. Every fold is a frame.',
+    description:
+      'Video editing, animation and design for audiences that scroll fast: YouTube content, developer education, SEO-driven writing and brand creatives, with the analytics to see what actually landed.',
+    tools: ['Video editing', 'Animation', 'Photoshop', 'Illustrator', 'Figma', 'Canva', 'YouTube', 'SEO', 'Content analytics'],
+  },
+  {
+    key: 'spear',
+    name: 'Viewport Spear',
+    type: 'Spear',
+    domain: 'Frontend & Interfaces',
+    flavor: 'Long reach, sharp point. Whatever it points at, people see first.',
+    description:
+      'Building the interfaces people actually touch: dashboards, chat and product UIs in React and TypeScript, wired to the AI and data behind them.',
+    tools: ['React', 'Next.js', 'TypeScript', 'Vite', 'Tailwind CSS', 'shadcn/ui', 'Material UI', 'TanStack Query', 'Recharts', 'React Flow', 'Streamlit'],
+    related: ['rala', 'warden', 'pulseboard', 'threadline', 'botsmith'],
   },
   {
     key: 'talisman',
@@ -213,12 +240,12 @@ export const skills = [
     domain: 'Core Languages',
     flavor: 'Three blades, three tongues, one throw.',
     description: 'The languages underneath everything else in this forge.',
-    tools: ['Python', 'R', 'JavaScript'],
+    tools: ['Python', 'TypeScript', 'SQL'],
   },
 ];
 
 // The Forge of Creation (PRD 4.3): every skill is a piece of gear floating over its own
-// pedestal. The four categories set the pedestals' colour and which side of the forge
+// pedestal. The categories set the pedestals' colour and which side of the forge
 // they stand on (left or right), in this order from the back of the room to the front.
 // Each skill can also take:
 //   level: a short word you choose, e.g. 'Strong', 'Working', 'Learning' (shown as a badge)
@@ -226,16 +253,21 @@ export const skills = [
 export const forgeStations = [
   { id: 'intelligence', name: 'Intelligence', theme: 'AI and machine learning', color: 0x5ad1ff, side: 'left', skills: ['longsword', 'greatsword', 'ring', 'bow'] },
   { id: 'arcane', name: 'Arcane Arts', theme: 'Generative AI and LLM systems', color: 0xb08cff, side: 'left', skills: ['staff'] },
+  { id: 'bardic', name: 'Bardic Arts', theme: 'Content, design and storytelling', color: 0xff8a6a, side: 'left', skills: ['fan'] },
   { id: 'engineering', name: 'Engineering', theme: 'Software and data engineering', color: 0xf0b45a, side: 'right', skills: ['talisman', 'shield', 'maul'] },
   { id: 'craft', name: 'Craftsmanship', theme: 'Products, tools and research', color: 0x8fe3b0, side: 'right', skills: ['armor', 'tome'] },
+  { id: 'illusion', name: 'Illusion', theme: 'Frontend and interfaces', color: 0xff8fc8, side: 'right', skills: ['spear'] },
 ];
 
 // The Hall of Echoes: experience, most recent first.
 // `echo` is what the ghost at each memory says (keep it to two short lines);
 // the full record below it opens from 'Read full record'.
+// `link` is a LinkedIn page; `links: [{ label, url }]` replaces it for anything else.
+// Jobs under NDA (`nda: true`) appear in the game but not in the one-page portfolio.
 export const experience = [
   {
     org: 'Rizzume',
+    link: 'https://www.linkedin.com/company/rizzumeapp/posts/?feedView=all',
     echo: [
       "An early-stage AI hiring startup. Alongside my MSc, I build the AI at its core: it reads a résumé against a job and scores the fit.",
       "Matching engines, claim checks against public code, and scoring APIs that answer in under a second and a half.",
@@ -258,7 +290,7 @@ export const experience = [
       "2025, Bangalore. I joined as a software engineering intern, building backend services and APIs for AI products in production.",
       "Six months later I moved into data engineering: pipelines that kept data reliable for the analytics and ML teams.",
     ],
-    link: 'https://www.linkedin.com/company/katalyse-ai/',
+    link: 'https://www.linkedin.com/company/katalyseai/',
     roles: [
       {
         title: 'Data Engineer',
@@ -288,7 +320,11 @@ export const experience = [
       "Three years and three roles: chief technology officer, data analyst and, early on, senior video editor.",
       "As CTO I led technology, analytics and product, and built the dashboards we ran the company on.",
     ],
-    link: 'https://www.linkedin.com/company/manga-rabbit/',
+    // no LinkedIn page: the two YouTube channels instead
+    links: [
+      { label: 'Manga Rabbit on YouTube', url: 'https://www.youtube.com/@RabbitHomeNoba-new' },
+      { label: 'Japanese channel on YouTube', url: 'https://www.youtube.com/@%E3%83%9B%E3%83%A1%E3%83%86%E3%83%8E%E3%83%90%E3%82%B9' },
+    ],
     roles: [
       {
         title: 'Chief Technology Officer',
@@ -328,7 +364,7 @@ export const experience = [
       "2024, a remote research internship with the EdTech Society at IIT Bombay.",
       "Statistical analysis of large academic datasets, some computer vision, and careful evaluation of every model.",
     ],
-    link: 'https://www.linkedin.com/school/iit-bombay/',
+    link: 'https://www.linkedin.com/company/edtechsociety/',
     roles: [
       {
         title: 'Research Intern — EdTech Society',
@@ -343,12 +379,12 @@ export const experience = [
     ],
   },
   {
-    org: 'GDSC - DYPCET',
+    org: 'GDG - DYPCET',
     echo: [
-      "Google Developer Student Clubs at DYPCET. I made technical content for student developers.",
+      "Google Developer Groups on Campus at DYPCET. I made technical content for student developers.",
       "Workshops, events, and watching the numbers to see what actually helped.",
     ],
-    link: 'https://www.linkedin.com/company/google-developer-student-clubs/',
+    link: 'https://www.linkedin.com/company/google-dsc-dypcet/posts/?feedView=all',
     roles: [
       {
         title: 'Content Creator — DYPCET',
@@ -368,7 +404,7 @@ export const experience = [
       "RISE Media. First as a machine learning intern, predicting how content would perform.",
       "Later as a freelance content specialist, turning engagement data into SEO and content strategy.",
     ],
-    link: 'https://www.linkedin.com/company/rise-media/',
+    link: 'https://www.linkedin.com/company/risedotms/',
     roles: [
       {
         title: 'Content Specialist (Freelance)',
@@ -395,6 +431,7 @@ export const experience = [
   {
     org: 'NetEase Games',
     freelance: true, // sits in the Hall's conference room
+    link: 'https://www.linkedin.com/company/netease-games/',
     echo: [
       "July 2024: beta testing Marvel Rivals.",
       "I tested mechanics, balance and performance, and wrote up every bug with steps to reproduce it.",
@@ -418,7 +455,7 @@ export const experience = [
       "2023, machine learning intern at White Shadows Esports.",
       "I trained models in PyTorch and TensorFlow on gaming and performance data, and built dashboards to explain them.",
     ],
-    link: 'https://www.linkedin.com/company/white-shadows-esports/',
+    link: 'https://www.linkedin.com/company/wshadows/',
     roles: [
       {
         title: 'Machine Learning Intern',
@@ -438,7 +475,7 @@ export const experience = [
       "Placement coordinator at my college, 2022 to 2023.",
       "Between students, faculty and recruiters: drives, training sessions, and a lot of data on who was eligible for what.",
     ],
-    link: 'https://www.linkedin.com/school/dypcet/',
+    link: 'https://www.linkedin.com/school/d.-y.-patil-college-of-engineering-&-technology-kasaba-bawada/posts/?feedView=all',
     roles: [
       {
         title: 'Placement Coordinator',
@@ -455,6 +492,7 @@ export const experience = [
   {
     org: 'Subway',
     lounge: true, // sits in the Hall's lounge
+    link: 'https://www.linkedin.com/company/subwayindia/',
     echo: [
       "May to October 2021: making sandwiches at Subway.",
       "Quick hands, long queues, and staying calm when the rush hit.",
@@ -474,7 +512,7 @@ export const experience = [
       "Web designer, 2020 to 2021.",
       "Clean layouts in Figma, built from business requirements and refined with the people who would use them.",
     ],
-    link: 'https://www.linkedin.com/company/birch-biosciences/',
+    link: 'https://www.linkedin.com/company/birchbiosciences/',
     roles: [
       {
         title: 'Web Designer',
@@ -516,7 +554,7 @@ export const experience = [
       "Where it started: graphic design at ComicSense, 2018.",
       "Illustrations and promotional art for comic products. The foundation for everything visual since.",
     ],
-    link: 'https://www.linkedin.com/company/comicsense/',
+    link: 'https://www.linkedin.com/company/comicsensexyz/',
     roles: [
       {
         title: 'Graphic Designer',
@@ -531,10 +569,11 @@ export const experience = [
     ],
   },
   {
-    org: 'Nagpur SPCA',
+    org: 'Save Speechless Organization (SSO)',
     lounge: true, // sits in the Hall's lounge
+    links: [{ label: 'SSO on Google Maps', url: 'https://maps.app.goo.gl/nWXEHHyYsHZVsV8D7' }],
     echo: [
-      "Every summer vacation from 2017 until the 2020 lockdown, I volunteered at the Nagpur SPCA, a shelter for old and abandoned dogs.",
+      "Every summer vacation from 2017 until the 2020 lockdown, I volunteered at Save Speechless Organization (SSO) in Nagpur, a shelter for old and abandoned dogs.",
       "Feeding them, cleaning kennels, and helping with the paperwork that gets a dog a home.",
     ],
     roles: [
@@ -548,6 +587,7 @@ export const experience = [
   {
     org: 'Nagpur Anime Club',
     lounge: true, // sits in the Hall's lounge
+    link: 'https://www.linkedin.com/in/nagpur-anime-club-371334b6/',
     echo: [
       "Backstage at CosCon, the Nagpur Anime Club's cosplay convention, every Halloween from 2019 to 2025.",
       "Fixing costumes at the last minute, and making sure everyone walked on stage at the right moment.",

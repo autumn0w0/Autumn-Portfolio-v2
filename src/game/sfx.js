@@ -11,6 +11,7 @@ const last = {}; // name -> time, so a burst of identical sounds doesn't stack u
 
 const volume = () => {
   const v = Number(state.settings.sfx);
+  if (state.settings.muted) return 0;
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.6;
 };
 

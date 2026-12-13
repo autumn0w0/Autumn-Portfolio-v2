@@ -158,6 +158,33 @@ export function makeGear(type, C) {
         g.add(k);
       }
       break;
+    case 'War Fan': {
+      // an iron war fan, half open: ribs from a pivot, painted paper between them, a glowing rim
+      const R = 0.62;
+      const PY = -0.32;
+      const paper = new THREE.MeshLambertMaterial({ color: 0x8a2f2a, flatShading: true, side: THREE.DoubleSide });
+      add(new THREE.CircleGeometry(R, 14, Math.PI * 0.1, Math.PI * 0.8), paper, 0, PY, 0);
+      add(new THREE.RingGeometry(R * 0.55, R * 0.6, 14, 1, Math.PI * 0.1, Math.PI * 0.8), gold, 0, PY, 0.01);
+      add(new THREE.RingGeometry(R - 0.035, R + 0.02, 14, 1, Math.PI * 0.1, Math.PI * 0.8), glowM, 0, PY, 0.012);
+      for (let i = 0; i <= 7; i++) {
+        const a = Math.PI * 0.1 + (i / 7) * Math.PI * 0.8;
+        add(new THREE.BoxGeometry(0.03, R, 0.03), dark, Math.cos(a) * R * 0.5, PY + Math.sin(a) * R * 0.5, 0.02, 0, 0, a - Math.PI / 2);
+      }
+      add(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 8), gold, 0, PY, 0.02, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.06, 0.22, 0.05), dark, 0, PY - 0.13);
+      break;
+    }
+    case 'Spear': {
+      // a long ash shaft with brass bands, a leaf-shaped head and a glowing pane set in it
+      add(new THREE.CylinderGeometry(0.03, 0.038, 1.5, 6), wood, 0, -0.15);
+      for (const y of [-0.55, 0.05]) add(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 6), gold, 0, y);
+      add(new THREE.CylinderGeometry(0.05, 0.04, 0.1, 6), gold, 0, 0.62);
+      add(new THREE.OctahedronGeometry(0.13), steel, 0, 0.86).scale.set(0.75, 2.1, 0.22);
+      add(new THREE.BoxGeometry(0.06, 0.26, 0.05), glowM, 0, 0.84);
+      add(new THREE.BoxGeometry(0.24, 0.035, 0.05), gold, 0, 0.67);
+      add(new THREE.ConeGeometry(0.045, 0.1, 5), dark, 0, -0.95, 0, Math.PI);
+      break;
+    }
     default:
       add(new THREE.OctahedronGeometry(0.2), glowM);
   }

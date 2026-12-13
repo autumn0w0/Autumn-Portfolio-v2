@@ -8,7 +8,7 @@ import { Fire, Ash, Mist, veil } from './effects.js';
 import { makeDagger } from './player.js';
 import { makeAnkylosaurus, makeGuardianKnight, bustFor } from './characters.js';
 import { locations } from '../content.js';
-import { ROUTE, roadOpen, trialPassed, fourRoadsDone } from '../game/build.js';
+import { ROUTE, TRIALS, roadOpen, trialPassed, fourRoadsDone } from '../game/build.js';
 import { state } from '../game/state.js';
 import { buildCampLife, life, zoneFlat, zoneHeight, zoneColor, inZone, waterDepth } from './campLife.js';
 
@@ -53,9 +53,9 @@ export function buildCamp(scene, { quality = 'high' } = {}) {
   const addCol = (list) => colliders.push(...list);
 
   // ---------------- lights ----------------
-  const hemi = new THREE.HemisphereLight(0x6a7596, 0x2a231c, 1.9);
+  const hemi = new THREE.HemisphereLight(0x6a7596, 0x2a231c, 2.35);
   scene.add(hemi);
-  const moon = new THREE.DirectionalLight(0xa9b8dc, 1.9);
+  const moon = new THREE.DirectionalLight(0xa9b8dc, 2.15);
   moon.position.set(-14, 26, 6);
   moon.castShadow = true;
   moon.shadow.mapSize.set(quality === 'high' ? 2048 : 1024, quality === 'high' ? 2048 : 1024);
@@ -328,29 +328,99 @@ export function buildCamp(scene, { quality = 'high' } = {}) {
   });
   interactables.push({ id: 'note', x: note.x, z: note.z, r: 1.5, y: 1.0, label: 'Pick up the note', hidden: true, mesh: noteMesh, glint });
 
-  // Roads: signposts, torches, veils
+  // the roads are dirt from the fire; their last stretch, where the trial begins, is paved
+  const PAVE = 13.0;
+  const SLAB = [0x5c5852, 0x524e48, 0x66615a, 0x4a4742];
+  function flagstones(ux, uy) {
+    const vx = -uy;
+    const vy = ux; // across the road
+    for (let t = PAVE; t < ROAD_END - 0.2; t += 0.62) {
+      let c = -1.05;
+      while (c < 1.0) {
+        const w = Math.min(1.05 - c, 0.38 + rand() * 0.42);
+        const along = t + (rand() - 0.5) * 0.08;
+        const across = c + w / 2;
+        const p = at(ux * along + vx * across, uy * along + vy * across);
+        const ang = faceScreen(ux, uy) + (rand() - 0.5) * 0.12;
+        b.add(new THREE.BoxGeometry(w - 0.06, 0.1, 0.54), SLAB[Math.floor(rand() * SLAB.length)], {
+          pos: [p.x, heightAt(p.x, p.z) - 0.02, p.z],
+          rot: [0, ang, 0],
+          jitter: 0.04,
+        });
+        c += w;
+      }
+      for (const s of [-1, 1]) {
+        if (rand() < 0.25) continue;
+        const p = at(ux * (t + rand() * 0.3) + vx * s * 1.3, uy * (t + rand() * 0.3) + vy * s * 1.3);
+        b.add(new THREE.DodecahedronGeometry(0.13 + rand() * 0.06), SLAB[3], { pos: [p.x, heightAt(p.x, p.z) + 0.04, p.z], rot: [rand(), rand(), rand()], scale: [1.2, 0.55, 1] });
+      }
+    }
+  }
+
+  // a trial's sign by the fire: two posts and a board painted with its number and name
+  const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
+  function trialSign(x, z, id, n) {
+    const face = faceScreen(0, -1); // the board faces the viewer
+    const ax = Math.cos(face);
+    const az = -Math.sin(face); // along the board
+    for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.12, 1.9, 0.12), 0x3a2e24, { pos: [x + ax * s * 0.7, 0.95, z + az * s * 0.7] });
+    b.add(new THREE.BoxGeometry(1.7, 0.95, 0.08), 0x5a4532, { pos: [x, 1.55, z], rot: [0, face, 0] });
+    b.add(new THREE.BoxGeometry(1.82, 0.08, 0.14), 0x3a2e24, { pos: [x, 2.05, z], rot: [0, face, 0] });
+    const final = id === 'gate';
+    const c = document.createElement('canvas');
+    c.width = 340;
+    c.height = 190;
+    const g = c.getContext('2d');
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowColor = 'rgba(0,0,0,0.85)';
+    g.shadowBlur = 4;
+    g.fillStyle = '#e8c47c';
+    g.font = '700 58px Cinzel, serif';
+    g.fillText(final ? 'FINAL TRIAL' : `TRIAL ${NUMERALS[n]}`, 170, 72);
+    g.fillStyle = '#d8c7a0';
+    g.font = '600 30px Cinzel, serif';
+    g.fillText(TRIALS[id].title.replace(/^The /, ''), 170, 138);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.89), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
+    board.position.set(x + Math.sin(face) * 0.05, 1.55, z + Math.cos(face) * 0.05);
+    board.rotation.y = face;
+    scene.add(board);
+    addCol([{ x: x + ax * 0.7, z: z + az * 0.7, r: 0.22 }, { x, z, r: 0.3 }, { x: x - ax * 0.7, z: z - az * 0.7, r: 0.22 }]);
+    interactables.push({ id: `trialsign:${id}`, x, z, r: 2.0, y: 2.5, label: 'Read the trial sign', loc: id });
+  }
+
+  // Roads: trial signs, torches, veils
   for (const l of locations) {
     if (l.id === 'camp') continue;
     const [ex, ey] = l.road;
     const len = Math.hypot(ex, ey);
     const ux = ex / len;
     const uy = ey / len;
-    // signpost at the edge of the camp, just beside the road
-    const sp = at(ux * 14.0 + uy * 1.7, uy * 14.0 - ux * 1.7);
-    const signAngle = faceScreen(ux, uy) - Math.PI / 2;
-    addCol(P.signpost(b, sp.x, sp.z, signAngle));
-    interactables.push({ id: `sign:${l.id}`, x: sp.x, z: sp.z, r: 2.0, y: 2.5, label: `Read the signpost`, loc: l.id });
     // veil of mist where the road leaves the camp
     const vp = at(ux * (ROAD_END + 1.2), uy * (ROAD_END + 1.2));
     veil(scene, vp.x, vp.z, 5);
-    // torch on the other side of the road
-    if (l.torch) {
-      const tq = at(ux * 6.8 - uy * 1.6, uy * 6.8 + ux * 1.6);
+    // the paved last stretch of the road
+    flagstones(ux, uy);
+    // where the paving starts, beside the road: a painted sign naming its trial
+    const n = ROUTE.indexOf(l.id);
+    if (TRIALS[l.id] && n >= 0) {
+      const tq = at(ux * PAVE - uy * 2.2, uy * PAVE + ux * 2.2);
+      trialSign(tq.x, tq.z, l.id, n);
+    }
+    // a pair of torches where the road leaves the camp, so its end is easy to find
+    for (const s of [-1, 1]) {
+      const tq = at(ux * 16.0 - uy * s * 1.75, uy * 16.0 + ux * s * 1.75);
       addCol(P.torchPost(b, tq.x, tq.z));
-      const tf = new Fire(scene, tq.x, tq.z, { size: 0.32, light: 7, range: 10, embers: 10 });
+      const tf = new Fire(scene, tq.x, tq.z, { size: 0.32, light: 0, embers: 8 });
       tf.group.position.y = 1.9;
       updaters.push((dt) => tf.update(dt));
     }
+    const ep = at(ux * 16.0, uy * 16.0);
+    const el = new THREE.PointLight(0xff8a3d, 9, 11, 1.6);
+    el.position.set(ep.x, 2.2, ep.z);
+    scene.add(el);
   }
 
   // ---------------- the route: what closes the roads that aren't open yet ----------------

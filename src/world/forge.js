@@ -10,8 +10,18 @@ import { makeGear } from './gear.js';
 import { makeSmith, bustFor } from './characters.js';
 import { skills, forgeStations } from '../content.js';
 
-const ROOM = [-10, -7, 10, 7];
-const DOOR = [-1.2, 6.2, 1.2, 8.6]; // walkable passage out through the bottom wall
+// Pedestals stand 2.65 apart down each side; the room grows at the door end when a side
+// holds more than five, so they never crowd together.
+const SLOT = 2.65;
+const SLOT0 = -5.3;
+const PER_SIDE = Math.max(
+  5,
+  ...['left', 'right'].map((side) => forgeStations.filter((st) => st.side === side).reduce((n, st) => n + st.skills.filter((k) => skills.some((s) => s.key === k)).length, 0)),
+);
+const LAST = SLOT0 + (PER_SIDE - 1) * SLOT;
+const GROW = Math.max(0, Math.ceil(LAST + 1.7) - 7); // how much longer than the original room
+const ROOM = [-10, -7, 10, 7 + GROW];
+const DOOR = [-1.2, ROOM[3] - 0.8, 1.2, ROOM[3] + 1.6]; // walkable passage out through the bottom wall
 const TALL = 3.0;
 const LOW = 0.55;
 const FLOOR = [0x3d3833, 0x37322d, 0x433d36, 0x332e29];
@@ -167,20 +177,22 @@ export function buildForge(scene, { quality = 'high' } = {}) {
 
   // ---------------- pedestals with floating gear ----------------
   // One pedestal per skill, in two rows along the sides of the forge, raised on a stone dais.
-  const ZS = [-5.3, -2.65, 0, 2.65, 5.3];
+  const DZ = (SLOT0 + LAST) / 2; // the middle of the dais
+  const DL = LAST - SLOT0 + 2.8; // and its length
   for (const side of [-1, 1]) {
-    box(3.2, 0.16, 13.4, 0x4a4540, [side * 7.3, 0.08, 0], { grad: 0.2 });
-    box(3.4, 0.06, 13.6, 0x3a3632, [side * 7.3, 0.03, 0]);
+    box(3.2, 0.16, DL, 0x4a4540, [side * 7.3, 0.08, DZ], { grad: 0.2 });
+    box(3.4, 0.06, DL + 0.2, 0x3a3632, [side * 7.3, 0.03, DZ]);
   }
   const rows = { left: [], right: [] };
-  for (const st of forgeStations) for (const key of st.skills) rows[st.side].push({ key, st });
+  for (const st of forgeStations) for (const key of st.skills) if (skills.some((s) => s.key === key)) rows[st.side].push({ key, st });
+  const slotZ = (side, i) => SLOT0 + i * SLOT;
   const beamTex = beamTexture();
   for (const side of ['left', 'right']) {
     rows[side].forEach(({ key, st }, i) => {
       const skill = skills.find((s) => s.key === key);
       if (!skill) return;
       const x = side === 'left' ? -7.2 : 7.2;
-      const z = ZS[i] ?? ZS[ZS.length - 1] + (i - ZS.length + 1) * 2.65;
+      const z = slotZ(side, i);
       const C = st.color;
       // octagonal pedestal
       b.add(new THREE.CylinderGeometry(0.55, 0.65, 0.25, 8), WALL[0], { pos: [x, 0.28, z] });
@@ -218,15 +230,15 @@ export function buildForge(scene, { quality = 'high' } = {}) {
     const list = rows[st.side].filter((r) => r.st === st);
     if (!list.length) continue;
     const idx = rows[st.side].indexOf(list[0]);
-    const zc = (ZS[idx] + ZS[idx + list.length - 1]) / 2;
+    const zc = (slotZ(st.side, idx) + slotZ(st.side, idx + list.length - 1)) / 2;
     light(st.side === 'left' ? -6.6 : 6.6, 2.8, zc, st.color, 6 + list.length * 2, 7 + list.length * 1.5);
   }
 
   // ---------------- clutter, torches ----------------
   addCol(P.barrel(b, -4.6, -5.3));
   addCol(P.crate(b, 4.6, -5.0, 0.8, 0.2));
-  addCol(P.barrel(b, 3.9, 6.2));
-  addCol(P.crate(b, -3.8, 6.1, 0.8, 0.4));
+  addCol(P.barrel(b, 3.9, 6.2 + GROW));
+  addCol(P.crate(b, -3.8, 6.1 + GROW, 0.8, 0.4));
   function addCol(l) {
     colliders.push(...l);
   }
@@ -238,8 +250,8 @@ export function buildForge(scene, { quality = 'high' } = {}) {
   };
   torch(ROOM[0] + 0.05, -1, 1, 0);
   torch(ROOM[2] - 0.05, -1, -1, 0);
-  torch(ROOM[0] + 0.05, 5.5, 1, 0);
-  torch(ROOM[2] - 0.05, 5.5, -1, 0);
+  torch(ROOM[0] + 0.05, 5.5 + GROW, 1, 0);
+  torch(ROOM[2] - 0.05, 5.5 + GROW, -1, 0);
   // hanging chains in front of the top wall
   for (const x of [-4, 4]) for (let k = 0; k < 6; k++) box(0.06, 0.18, 0.06, IRON, [x, TALL - 0.2 - k * 0.2, ROOM[1] + 0.6], { jitter: 0 });
 
@@ -263,8 +275,8 @@ export function buildForge(scene, { quality = 'high' } = {}) {
   }
 
   for (const it of interactables) Object.assign(it, toWorld(it.x, it.z));
-  const exit = toWorld(0, 8.0);
-  const spawn = toWorld(0, 5.4);
+  const exit = toWorld(0, ROOM[3] + 1.0);
+  const spawn = toWorld(0, ROOM[3] - 1.6);
 
   return {
     name: 'The Forge of Creation',
@@ -275,7 +287,7 @@ export function buildForge(scene, { quality = 'high' } = {}) {
     spawn: { x: spawn.x, z: spawn.z, heading: Math.atan2(-Math.SQRT1_2, -Math.SQRT1_2) },
     clamp: (t) => {
       const l = toLocal(t.x, t.z);
-      const w = toWorld(THREE.MathUtils.clamp(l.x, -4, 4), THREE.MathUtils.clamp(l.z, -2, 3));
+      const w = toWorld(THREE.MathUtils.clamp(l.x, -4, 4), THREE.MathUtils.clamp(l.z, -2, 3 + GROW));
       t.x = w.x;
       t.z = w.z;
     },

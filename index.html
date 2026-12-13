@@ -47,6 +47,14 @@
       <div class="hud-bc"><button id="prompt" type="button"></button></div>
 
       <div class="hud-br">
+        <div class="vol-wrap">
+          <button class="hud-btn hud-vol" id="vol-btn" data-act="vol-menu" type="button" title="Volume (M to mute)" aria-label="Volume" aria-expanded="false" aria-controls="vol-pop"></button>
+          <div class="vol-pop" id="vol-pop" hidden>
+            <label><span>Music</span><input type="range" min="0" max="1" step="0.05" data-vol="music" aria-label="Music volume"></label>
+            <label><span>Effects</span><input type="range" min="0" max="1" step="0.05" data-vol="sfx" aria-label="Sound effects volume"></label>
+            <button class="btn vol-mute" data-act="mute" type="button" aria-pressed="false">Mute <kbd>M</kbd></button>
+          </div>
+        </div>
         <button class="hud-btn" data-act="archive" title="The whole portfolio on one page">Portfolio</button>
         <button class="hud-btn" data-act="pause" aria-label="Pause and settings">⚙ <kbd>Esc</kbd></button>
       </div>

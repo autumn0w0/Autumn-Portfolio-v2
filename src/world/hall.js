@@ -176,8 +176,10 @@ export function buildHall(scene, { quality = 'high' } = {}) {
     }
   }
   wallRun('x', -0.3, -HW - 0.6, HW + 0.6, TALL);
-  wallRun('z', -HW - 0.3, 0, END + 0.6, TALL, HAS_CONF ? [[CONF_DOOR[1], CONF_DOOR[3]]] : []);
-  wallRun('z', HW + 0.3, 0, END + 0.6, TALL, HAS_LOUNGE ? [[LNG_DOOR[1], LNG_DOOR[3]]] : []);
+  // where a side room meets the main room, the wall is glass (built with the room below), so
+  // the room and its doorway can be seen from the office; stone everywhere else
+  wallRun('z', -HW - 0.3, 0, END + 0.6, TALL, HAS_CONF ? [[CONF[1], CONF[3]]] : []);
+  wallRun('z', HW + 0.3, 0, END + 0.6, TALL, HAS_LOUNGE ? [[LNG[1], LNG[3]]] : []);
   wallRun('x', END + 0.3, -HW - 0.6, HW + 0.6, LOW, [[-1.3, 1.3]]);
   for (const s of [-1, 1]) box(0.45, 0.9, 0.6, WALL[0], [s * 1.45, 0.45, END + 0.3]);
   // pillars down the side walls, each with a sconce glowing on it
@@ -549,7 +551,7 @@ export function buildHall(scene, { quality = 'high' } = {}) {
   });
 
   // ---------------- side rooms ----------------
-  const glass = new THREE.MeshBasicMaterial({ color: 0x9fc4e8, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
+  const glass = new THREE.MeshBasicMaterial({ color: 0x9fc4e8, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide });
   // a glazed wall: low stone, leaded glass above, timber posts; axis 'x' runs along x at z = fixed
   const glazed = (axis, fixed, a0, a1) => {
     if (a1 - a0 < 0.2) return;
@@ -570,6 +572,28 @@ export function buildHall(scene, { quality = 'high' } = {}) {
     else wallCol(fixed, a0, fixed, a1);
   };
 
+  // a side room's doorway, made easy to spot from the main room: a red runner across the
+  // threshold with a glowing gold sill and a lit lintel between the posts.
+  // `wx` is the wall's x, `out` the direction of the main room (+1 or -1).
+  const doorway = (wx, dz, out) => {
+    const x0 = wx - out * 2.6;
+    const x1 = wx + out * 2.2;
+    const cx = (x0 + x1) / 2;
+    const len = Math.abs(x1 - x0);
+    box(len, 0.04, DOOR_W * 2 - 0.4, 0x7a2a2a, [cx, 0.02, dz], { grad: 0.2 });
+    for (const s of [-1, 1]) box(len, 0.05, 0.12, 0xc9a04a, [cx, 0.03, dz + s * (DOOR_W - 0.26)]);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, DOOR_W * 2 - 0.2), emissive(0xffd27a));
+    sill.position.set(wx, 0.05, dz);
+    root.add(sill);
+    halo(sill, 0xffc060, 3.2, 0.35);
+    box(0.5, 0.3, DOOR_W * 2 + 0.8, WOOD_D, [wx, 2.95, dz]);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), emissive(0xffc56b));
+    lamp.position.set(wx + out * 0.45, 2.6, dz);
+    root.add(lamp);
+    halo(lamp, 0xffb060, 1.8, 0.55);
+    light(wx + out * 1.2, 2.2, dz, 0xffc27a, 7, 7);
+  };
+
   // ---------------- the conference room: freelance work ----------------
   if (HAS_CONF) {
     const [x0, z0, x1, z1] = CONF;
@@ -579,12 +603,15 @@ export function buildHall(scene, { quality = 'high' } = {}) {
     wallRun('x', z0 - 0.3, x0 - 0.6, x1 - 0.3, TALL);
     wallRun('z', x0 - 0.3, z0, z1 + 0.6, TALL);
     glazed('x', z1 + 0.1, x0, x1 - 0.3);
+    // the wall onto the main room: glass either side of the doorway
+    glazed('z', x1 - 0.3, z0, CONF_DOOR[1] - 0.3);
+    glazed('z', x1 - 0.3, CONF_DOOR[3] + 0.3, z1);
     const dz = CONF_DOOR_Z;
     for (const s of [-1, 1]) {
       box(0.5, 2.8, 0.4, WOOD_D, [x1 - 0.3, 1.4, dz + s * (DOOR_W + 0.2)]);
       box(0.7, 0.2, 0.6, WALL[0], [x1 - 0.3, 2.9, dz + s * (DOOR_W + 0.2)]);
     }
-    // the sign over the door, facing the main room
+    doorway(x1 - 0.3, dz, 1);
     // and a lantern over the door on the inside
     const dl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), emissive(0xffc56b));
     dl.position.set(x1 - 0.8, 2.6, dz);
@@ -663,11 +690,15 @@ export function buildHall(scene, { quality = 'high' } = {}) {
     for (const gx of [g0, g1]) box(0.3, 2.3, 0.45, WOOD_D, [gx, 1.15, z0 - 0.3]);
     box(g1 - g0 + 0.3, 0.2, 0.45, WOOD_D, [(g0 + g1) / 2, 2.35, z0 - 0.3]);
     glazed('x', z1 + 0.1, x0 + 0.3, x1);
+    // the wall onto the main room: glass either side of the doorway
+    glazed('z', x0 + 0.3, z0, LNG_DOOR[1] - 0.3);
+    glazed('z', x0 + 0.3, LNG_DOOR[3] + 0.3, z1);
     const dz = LNG_DOOR_Z;
     for (const s of [-1, 1]) {
       box(0.5, 2.8, 0.4, WOOD_D, [x0 + 0.3, 1.4, dz + s * (DOOR_W + 0.2)]);
       box(0.7, 0.2, 0.6, WALL[0], [x0 + 0.3, 2.9, dz + s * (DOOR_W + 0.2)]);
     }
+    doorway(x0 + 0.3, dz, -1);
     // a fireplace in the left wall, between the back corner and the doorway
     const FZ = z0 + 1.55;
     box(0.7, 2.2, 2.6, WALL[2], [x0 + 0.6, 1.1, FZ], { grad: 0.4 });

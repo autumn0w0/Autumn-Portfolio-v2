@@ -29,6 +29,7 @@ const fading = new Map(); // audio -> { from, to, t, done }
 
 const volume = () => {
   const v = Number(state.settings.music);
+  if (state.settings.muted) return 0;
   return (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5) * MASTER;
 };
 

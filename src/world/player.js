@@ -38,6 +38,8 @@ const HOLD = {
   'Great Hammer': { grip: -0.6, flip: true, scale: 0.7, tilt: -0.5 },
   Chakram: { grip: -0.29, flip: true, scale: 0.6, tilt: -0.9 },
   Kunai: { grip: -0.2, flip: true, scale: 0.6, tilt: -0.9 },
+  'War Fan': { grip: -0.45, flip: true, scale: 0.6, tilt: -0.9 },
+  Spear: { grip: -0.3, flip: true, scale: 0.68, tilt: -1.0 },
   Catalyst: { grip: -0.25, scale: 0.8, tilt: 0.1 },
   Bow: { grip: 0, scale: 0.75, tilt: 0, yaw: Math.PI / 2 },
   Tome: { grip: 0, scale: 0.55, tilt: -1.2, z: 0.12 },

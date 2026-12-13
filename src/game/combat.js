@@ -131,6 +131,16 @@ export class Combat {
         const ang = (k - (n - 1) / 2) * (a.spread || 0.3);
         this.fire(p, f.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang), a, 'player');
       }
+    } else if (a.kind === 'pierce') {
+      // the spear: a long, narrow lance straight ahead that hits everything along it
+      this.lanceFx(p, f, a);
+      for (const e of this.enemies) {
+        const dx = e.x - p.x;
+        const dz = e.z - p.z;
+        const along = dx * f.x + dz * f.z;
+        const across = Math.abs(dx * f.z - dz * f.x);
+        if (along > -0.3 && along < a.range + e.r && across < a.width / 2 + e.r) this.hit(e, a.dmg, f.x, f.z, 0.6);
+      }
     } else if (a.kind === 'chakram') {
       this.fire(p, f, { ...a, boomerang: true, pierce: 99 }, 'player');
     } else if (a.kind === 'orbs') {
@@ -619,7 +629,9 @@ export class Combat {
   fire(p, dir, a, owner) {
     if (owner !== 'player') sfx.enemyShot();
     const mesh = new THREE.Mesh(
-      owner !== 'player'
+      a.shape === 'crescent'
+        ? crescentGeo()
+        : owner !== 'player'
         ? a.shape === 'skull'
           ? new THREE.IcosahedronGeometry(0.21, 1).scale(1, 0.92, 1.08)
           : new THREE.IcosahedronGeometry(0.2, 0)
@@ -641,6 +653,21 @@ export class Combat {
       mesh.rotation.y = Math.atan2(dir.x, dir.z); // point along its flight
       glow.scale.set(0.5, 0.5, 1);
     }
+    if (a.shape === 'crescent') {
+      // a C of wind, bowed forward, flat over the ground and turned to face its flight
+      mesh.material.transparent = true;
+      mesh.material.opacity = 0.85;
+      mesh.material.side = THREE.DoubleSide;
+      mesh.material.blending = THREE.AdditiveBlending;
+      mesh.material.depthWrite = false;
+      const trail = new THREE.Mesh(crescentGeo(0.78), new THREE.MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0.35, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      trail.position.z = -0.25;
+      mesh.add(trail);
+      glow.scale.set(1.6, 1.6, 1);
+      glow.material.opacity = 0.5;
+      mesh.position.y = 0.7;
+      mesh.rotation.y = Math.atan2(dir.x, dir.z);
+    }
     if (a.shape === 'skull') {
       // a glowing green skull: a jaw and two dark eye sockets on the cranium, facing where it flies
       const dark = new THREE.MeshBasicMaterial({ color: 0x06140a });
@@ -660,7 +687,7 @@ export class Combat {
       mesh.rotation.y = Math.atan2(dir.x, dir.z);
     }
     this.scene.add(mesh);
-    this.shots.push({ mesh, vx: dir.x * a.speed, vz: dir.z * a.speed, speed: a.speed, life: a.range / a.speed, dmg: a.dmg, owner, pierce: a.pierce || 0, homing: a.homing, seeker: a.seeker, hitSet: new Set(), boomerang: a.boomerang, out: a.range / a.speed, spin: a.shape === 'star' || a.kind === 'chakram', face: a.shape === 'skull', splash: a.splash, color: a.color });
+    this.shots.push({ mesh, vx: dir.x * a.speed, vz: dir.z * a.speed, speed: a.speed, life: a.range / a.speed, dmg: a.dmg, owner, pierce: a.pierce || 0, homing: a.homing, seeker: a.seeker, hitSet: new Set(), boomerang: a.boomerang, out: a.range / a.speed, spin: a.shape === 'star' || a.kind === 'chakram', face: a.shape === 'skull' || a.shape === 'crescent', hitR: a.hitR || 0.2, grows: a.shape === 'crescent', splash: a.splash, color: a.color });
     if (a.boomerang) this.shots.at(-1).life = 6;
   }
 
@@ -675,6 +702,22 @@ export class Combat {
     mesh.position.set(p.x, 0.45, p.z);
     this.scene.add(mesh);
     this.fx.push({ mesh, life: 0.16, max: 0.16 });
+  }
+
+  // the spear's thrust: a long bright rectangle that shoots out from the wanderer and fades
+  lanceFx(p, f, a) {
+    const geo = new THREE.PlaneGeometry(a.width, a.range).rotateX(-Math.PI / 2).translate(0, 0, a.range / 2);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: a.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const core = new THREE.Mesh(
+      new THREE.PlaneGeometry(a.width * 0.28, a.range).rotateX(-Math.PI / 2).translate(0, 0.01, a.range / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    mesh.add(core);
+    mesh.rotation.y = Math.atan2(f.x, f.z);
+    mesh.position.set(p.x, 0.5, p.z);
+    mesh.scale.z = 0.25;
+    this.scene.add(mesh);
+    this.fx.push({ mesh, life: 0.2, max: 0.2, thrust: true });
   }
 
   // an area burst around (x, z): hurts every enemy inside, pushing them outward
@@ -989,6 +1032,7 @@ export class Combat {
       }
       if (s.spin) s.mesh.rotation.y += dt * 18;
       if (s.face) s.mesh.rotation.y = Math.atan2(s.vx, s.vz);
+      if (s.grows) s.mesh.scale.setScalar(Math.min(1.35, s.mesh.scale.x + dt * 0.6)); // the wind spreads as it flies
       s.mesh.position.x += s.vx * dt;
       s.mesh.position.z += s.vz * dt;
       const x = s.mesh.position.x;
@@ -1000,7 +1044,7 @@ export class Combat {
       if (s.owner === 'player') {
         for (const e of this.enemies) {
           if (e.dead || e.untouchable || s.hitSet.has(e) || e.spawnT > 0) continue;
-          if (Math.hypot(e.x - x, e.z - z) < e.r + 0.2) {
+          if (Math.hypot(e.x - x, e.z - z) < e.r + s.hitR) {
             s.hitSet.add(e);
             const l = Math.hypot(s.vx, s.vz) || 1;
             this.hit(e, s.dmg, s.vx / l, s.vz / l, 0.45);
@@ -1010,7 +1054,7 @@ export class Combat {
             }
           }
         }
-      } else if (!this.dead && Math.hypot(p.x - x, p.z - z) < PR + 0.22) {
+      } else if (!this.dead && Math.hypot(p.x - x, p.z - z) < PR + Math.max(0.22, s.hitR)) {
         this.hurt(s.dmg, x - s.vx, z - s.vz);
         s.life = 0;
       }
@@ -1030,6 +1074,10 @@ export class Combat {
       if (f.telegraph) f.mesh.material.opacity = 0.18 + (1 - k) * 0.4;
       else f.mesh.material.opacity = k * 0.6;
       if (f.grow) f.mesh.scale.setScalar(1 + (1 - k) * 0.4);
+      if (f.thrust) {
+        f.mesh.scale.z = Math.min(1, 0.25 + (1 - k) * 4); // shoots out to full length almost at once
+        for (const c of f.mesh.children) c.material.opacity = k * 0.8;
+      }
       if (f.life <= 0) this.scene.remove(f.mesh);
     }
     this.fx = this.fx.filter((f) => f.life > 0);
@@ -1061,6 +1109,10 @@ function arrowGeo() {
 
 // A flat four-pointed throwing star.
 let _star;
+// the War Fan's wind slash: a flat crescent bowed towards +z (its direction of flight)
+function crescentGeo(r = 0.62) {
+  return new THREE.RingGeometry(r * 0.72, r, 18, 1, -Math.PI / 2 - Math.PI * 0.42, Math.PI * 0.84).rotateX(-Math.PI / 2);
+}
 function starGeo() {
   if (_star) return _star;
   const sh = new THREE.Shape();

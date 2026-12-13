@@ -16,6 +16,8 @@ const ICONS = {
   Chakram: svg('<circle cx="16" cy="16" r="9"/><circle cx="16" cy="16" r="5"/><path d="M16 3 v4 M16 25 v4 M3 16 h4 M25 16 h4 M7 7 l3 3 M22 22 l3 3 M25 7 l-3 3 M7 25 l3 -3"/>'),
   'Twin Daggers': svg('<path d="M8 4 L14 18 M11 16 L16 14 M13 18 L10 27"/><path d="M24 4 L18 18 M21 16 L16 14 M19 18 L22 27"/>'),
   Shuriken: svg('<path d="M16 3 L18.5 13.5 L29 16 L18.5 18.5 L16 29 L13.5 18.5 L3 16 L13.5 13.5 Z"/><circle cx="16" cy="16" r="2"/>'),
+  'War Fan': svg('<path d="M16 25 L5 12 A13 13 0 0 1 27 12 Z"/><path d="M16 25 L10 9 M16 25 L16 8 M16 25 L22 9"/><path d="M16 25 v4"/>'),
+  Spear: svg('<path d="M6 26 L21 11"/><path d="M21 11 L23 5 L27 9 L21 11 Z"/><path d="M18 11 l3 3"/><path d="M10 20 l2 2"/>'),
   Kunai: svg('<path d="M9 5 L12 13 L10 22 M23 5 L20 13 L22 22 M16 3 L18 12 L16 22 L14 12 Z"/><circle cx="10" cy="25" r="2"/><circle cx="16" cy="25" r="2"/><circle cx="22" cy="25" r="2"/>'),
   Boots: svg('<path d="M10 4 h7 v13 l8 4 a2 2 0 0 1 1 2 v3 H8 V17 Z"/><path d="M8 22 h18 M10 9 h7"/>'),
   Mirror: svg('<ellipse cx="16" cy="13" rx="8" ry="10"/><path d="M12 9 l3 -2 M11 13 l6 -5"/><path d="M16 23 v6 M12 29 h8"/>'),

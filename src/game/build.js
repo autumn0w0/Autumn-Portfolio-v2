@@ -43,6 +43,14 @@ export const GEAR = {
     effect: 'Throws a fan of three spinning stars.',
     attack: { kind: 'bolt', style: 'throw', windup: 0.09, dmg: 1.5, speed: 17, range: 10, cd: 0.5, count: 3, spread: 0.28, shape: 'star', color: 0xa8f0ff },
   },
+  'War Fan': {
+    effect: 'Throws a crescent of wind that cuts through every enemy in its path.',
+    attack: { kind: 'bolt', style: 'slash', windup: 0.06, dmg: 2, speed: 12, range: 8.5, cd: 0.5, pierce: 99, shape: 'crescent', hitR: 0.75, color: 0xff8a6a },
+  },
+  Spear: {
+    effect: 'A piercing thrust: a long lance of light that hits every enemy in a straight line.',
+    attack: { kind: 'pierce', style: 'stab', windup: 0.06, dmg: 2.5, range: 4.8, width: 0.9, cd: 0.5, color: 0xff8fc8 },
+  },
   Kunai: {
     effect: 'A rapid burst of three kunai in a straight line.',
     attack: { kind: 'bolt', style: 'throw', windup: 0.08, dmg: 1.2, speed: 20, range: 12, cd: 0.55, hits: 3, gap: 0.08, color: 0xffd38a },
@@ -103,7 +111,7 @@ export const ACCESSORIES = [
   { key: 'katalyse', color: 0x8fb8ff, org: 'Katalyse AI', name: 'Pipeline Plate', type: 'Armor', effect: 'Three extra hearts.', mods: { maxHp: 3 } },
   { key: 'mangarabbit', color: 0x8fe3b0, org: 'Manga Rabbit', name: "Founder's Mantle", type: 'Armor', effect: 'Slowly heals: one heart every 12 seconds.', mods: { regen: 12 } },
   { key: 'iitb', color: 0xb08cff, org: 'IIT Bombay', name: "Scholar's Circlet", type: 'Talisman', effect: 'You attack 35% faster.', mods: { atkSpeed: 1.35 } },
-  { key: 'gdsc', color: 0x7fb8ff, org: 'GDSC', name: "Storyteller's Quill", type: 'Talisman', effect: 'Your attacks reach 25% farther.', mods: { reach: 1.25 } },
+  { key: 'gdsc', color: 0x7fb8ff, org: 'GDG', name: "Storyteller's Quill", type: 'Talisman', effect: 'Your attacks reach 25% farther.', mods: { reach: 1.25 } },
   { key: 'whiteshadows', color: 0xffd257, org: 'White Shadows', name: "Pro's Gauntlets", type: 'Ring', effect: 'One hit in three lands a critical for double damage.', mods: { crit: 0.34 } },
   { key: 'marvel', color: 0xff6a5a, org: 'NetEase', name: "Beta Tester's Charm", type: 'Talisman', effect: 'Once per trial, survive a killing blow with one heart.', mods: { lastStand: true } },
   { key: 'dypcet', color: 0xf0b45a, org: 'DYPCET', name: "Coordinator's Buckler", type: 'Shield', effect: 'You take half damage.', mods: { dmgTaken: 0.5 } },

@@ -416,9 +416,9 @@ function talkEcho(i) {
   ui.openDialogue({
     name: `Echo of ${e.org}`,
     title: e.roles.map((r) => r.title).join(' · '),
-    lines: offer ? [...lines, `You rang the bell. Take something of mine, if you like: the ${gift.name}. ${gift.effect}`] : lines,
-    // reading comes first (E picks the first option), so a gift is never accepted by a stray key press
-    options: [{ label: 'Read full record', act: `echo:${i}` }, ...(offer ? [{ label: `Accept the ${gift.name}`, act: `claim:hall:${gift.key}` }] : [])],
+    lines: offer ? [...lines, `You rang the bell. Something of mine is yours if you want it: the ${gift.name}. Read my full record, and it's waiting at the end.`] : lines,
+    // the gift is only taken from the full record, so you read the job before you claim it
+    options: [{ label: offer ? 'Read full record (reward inside)' : 'Read full record', act: `echo:${i}` }],
   });
   complete('learn:experience');
 }
@@ -549,6 +549,7 @@ const handlers = {
     setTimeout(() => ui.toast('The road to the Forge, to the east, is open to you now. Slimes take two stabs.', 4200), 1600);
   },
   sign: (it) => ui.openPanel({ id: 'sign', kicker: 'Signpost', title: 'The road ahead', html: H.signHTML(it.loc) }),
+  trialsign: (it) => ui.openPanel({ id: 'sign', kicker: 'Trial sign', title: 'The trial on this road', html: H.trialSignHTML(it.loc) }),
   index: () => ui.openPanel({ id: 'index', kicker: 'The Forgotten Dungeons', title: 'Chamber index', html: H.indexHTML() }),
   project: (it) => openProject(it.id.split(':')[1]),
   exit: (it) => goTo(it.id.split(':')[1]),
@@ -651,6 +652,7 @@ const panels = {
             save();
             applyMotion();
             if (k === 'music') setMusicVolume();
+            if (k === 'muted' || k === 'music' || k === 'sfx') applyMute();
             if (k === 'sfx') {
               setSfxVolume();
               sfxSwing('slash'); // a sample at the new level
@@ -679,6 +681,8 @@ ui.onAction((act) => {
     return bonfirePanel('about');
   }
   if (act === 'pause') return toggle(act);
+  if (act === 'mute') return toggleMute();
+  if (act === 'vol-menu') return volMenu();
   if (act === 'settings') return panels.settings();
   if (act === 'restart')
     return ui.openPanel({
@@ -939,6 +943,62 @@ document.addEventListener('input', (e) => {
   const v = cleanName(e.target.value);
   if (v !== e.target.value) e.target.value = v;
 });
+// ---- the volume button: mutes and unmutes everything, keeping the slider levels ----
+const SPEAKER = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>';
+const VOL_ON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SPEAKER}<path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>`;
+const VOL_OFF = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SPEAKER}<path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>`;
+function applyMute() {
+  setMusicVolume();
+  setSfxVolume();
+  const b = document.getElementById('vol-btn');
+  if (!b) return;
+  const m = !!state.settings.muted;
+  const silent = m || (Number(state.settings.music) <= 0 && Number(state.settings.sfx) <= 0);
+  b.innerHTML = silent ? VOL_OFF : VOL_ON;
+  b.classList.toggle('muted', m);
+  const mb = document.querySelector('#vol-pop .vol-mute');
+  if (mb) {
+    mb.setAttribute('aria-pressed', String(m));
+    mb.innerHTML = `${m ? 'Unmute' : 'Mute'} <kbd>M</kbd>`;
+  }
+}
+// the speaker opens a small menu: a slider each for music and effects, and mute
+const volPop = document.getElementById('vol-pop');
+function volMenu(open = volPop.hidden) {
+  volPop.hidden = !open;
+  document.getElementById('vol-btn').setAttribute('aria-expanded', String(open));
+  if (open) volPop.querySelectorAll('[data-vol]').forEach((inp) => (inp.value = state.settings[inp.dataset.vol] ?? 0.5));
+}
+volPop.querySelectorAll('[data-vol]').forEach((inp) => {
+  inp.addEventListener('input', () => {
+    const k = inp.dataset.vol;
+    state.settings[k] = Number(inp.value);
+    if (state.settings.muted && Number(inp.value) > 0) state.settings.muted = false; // turning it up unmutes
+    save();
+    applyMute();
+    if (k === 'sfx') sfxSwing('slash'); // a sample at the new level
+  });
+  // hand the arrow keys back to the game once the slider is let go
+  inp.addEventListener('change', () => inp.blur());
+});
+// a click anywhere else closes it
+document.addEventListener('pointerdown', (e) => {
+  if (!volPop.hidden && !e.target.closest('.vol-wrap')) volMenu(false);
+});
+function toggleMute() {
+  state.settings.muted = !state.settings.muted;
+  save();
+  applyMute();
+  const box = document.querySelector('[data-set="muted"]');
+  if (box) box.checked = state.settings.muted;
+}
+applyMute();
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyM' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+  toggleMute();
+});
+
 // Enter in the name box confirms it
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target?.id === 'name-input') {

@@ -9,6 +9,8 @@ import { TRIALS, trialPassed, currentReward, hasClaim, getBuild, accessoryForJob
 import { icon } from './icons.js';
 
 const ext = (href, label, cls = '') => `<a ${cls ? `class="${cls}" ` : ''}href="${href}" target="_blank" rel="noopener">${label}</a>`;
+// an experience's outside links: `links` if given, else its LinkedIn page
+const orgLinks = (e) => e.links || (e.link ? [{ label: `${e.org} on LinkedIn`, url: e.link }] : []);
 const L = Object.fromEntries(locations.map((l) => [l.id, l]));
 
 export function socialsHTML({ resume = true } = {}) {
@@ -127,6 +129,29 @@ function retrialNote(id) {
   if (!TRIALS[id].slot) return `Fight ${TRIALS[id].title} again: the dragon, then Autumn, then Akhilesh. Be warned: it is harder the second time.`;
   const cur = currentReward(id);
   return `Want a different reward? Win ${TRIALS[id].title} again and pick anew. Be warned: it is harder the second time.${cur ? ` Your pick replaces the ${cur} you carry.` : ''}`;
+}
+
+// The trial signs by the fire: which trial waits down this road, and (once you've won it) a way back in.
+const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
+export function trialSignHTML(id) {
+  const l = L[id];
+  const T = TRIALS[id];
+  const n = ['forge', 'hall', 'dungeons', 'academy', 'gate'].indexOf(id);
+  const head = id === 'gate' ? 'The final trial' : `Trial ${NUMERALS[n]}`;
+  const body = trialPassed(id)
+    ? `<p>You have walked this road and won. You can face the trial again from here.</p>
+    <div class="btn-row"><button class="btn primary" data-act="retrial:${id}">Face the trial again</button><button class="btn" data-act="travel:${id}">Go to ${l.name.replace(/^The /, 'the ')}</button></div>
+    <p class="muted small">${retrialNote(id)}</p>`
+    : roadOpen(id)
+    ? `<p>You haven't faced it yet. Follow this road ${l.dir} to the torches at its end, and the trial will meet you there.</p>`
+    : `<p>Not yet. ${id === 'gate' ? 'The Guardian keeps this road until the other four trials are behind you.' : 'Mist seals this road for now.'} The trials go in order: next is <b>${L[nextRoad()]?.name}</b>, to the ${L[nextRoad()]?.dir}.</p>`;
+  return `
+    <div class="sign-card">
+      <span class="dir">${head} · ${l.dir}</span>
+      <h3>${T.title}</h3>
+      <p>${id === 'gate' && !trialPassed(id) ? 'Something waits beyond the Guardian' : T.goal}. Beyond it: ${l.name}.</p>
+    </div>
+    ${body}`;
 }
 
 export function signHTML(id) {
@@ -248,7 +273,7 @@ export function echoHTML(i) {
       .join('')}
     <div class="btn-row echo-nav">
       ${prev !== undefined ? `<button class="btn" data-act="echo:${prev}">← Earlier</button>` : ''}
-      ${e.link ? ext(e.link, `${e.org} on LinkedIn ↗`, 'btn') : ''}
+      ${orgLinks(e).map((l) => ext(l.url, `${l.label} ↗`, 'btn')).join('')}
       ${next !== undefined ? `<button class="btn" data-act="echo:${next}">Later →</button>` : ''}
     </div>${echoClaim(i)}`;
 }
@@ -425,6 +450,7 @@ export function settingsHTML() {
         ${['auto', 'high', 'low'].map((q) => `<option value="${q}" ${s.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}
       </select></label>
     <label><span>Ambient motion (ash, mist)</span><input type="checkbox" data-set="motion" ${s.motion ? 'checked' : ''}></label>
+    <label><span>Mute all sound <span class="muted small">(M)</span></span><input type="checkbox" data-set="muted" ${s.muted ? 'checked' : ''}></label>
     <label><span>Music volume</span><input type="range" min="0" max="1" step="0.05" data-set="music" value="${s.music ?? 0.5}"></label>
     <label><span>Sound effects volume</span><input type="range" min="0" max="1" step="0.05" data-set="sfx" value="${s.sfx ?? 0.6}"></label>
     <p class="muted small">Graphics changes apply after a reload.</p>
@@ -457,10 +483,13 @@ export function archiveHTML() {
         'Experience',
         'The Hall of Echoes · most recent first',
         `<div class="arc-exp">${experience
-          .map(
-            (e) => `<article><h3>${e.link ? ext(e.link, e.org) : e.org}</h3>${e.roles
+          .filter((e) => !e.nda) // NDA work stays in the game only
+          .map((e) => {
+            const ls = orgLinks(e);
+            return `<article><h3>${ls.length ? ext(ls[0].url, e.org) : e.org}</h3>${ls.length > 1 ? `<p>${ls.map((l) => ext(l.url, l.label + ' ↗')).join(' · ')}</p>` : ''}${e.roles
               .map((r) => `<div class="role"><b>${r.title}</b><span class="muted">${r.meta}</span><ul>${r.bullets.map((x) => `<li>${x}</li>`).join('')}</ul></div>`)
-              .join('')}</article>`,
+              .join('')}</article>`;
+          },
           )
           .join('')}</div>`,
       )}

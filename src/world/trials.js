@@ -1394,6 +1394,14 @@ export function buildTrialGate(scene, { quality = 'high' } = {}) {
     scene.add(m);
     return m;
   }
+  // the warning for a spear thrust: a long strip from (x, z) along (fx_, fz_)
+  function worldLance(x, z, fx_, fz_, range, width, color, opacity) {
+    const m = flatMesh(new THREE.PlaneGeometry(width, range).translate(0, range / 2, 0), color, opacity);
+    m.rotation.z = Math.atan2(-fx_, -fz_); // the strip's +y lands on (fx_, fz_) once laid flat
+    m.position.set(x, 0.08, z);
+    scene.add(m);
+    return m;
+  }
   const remove = (m) => m.parent?.remove(m);
 
   // ============ the trial ============
@@ -1921,7 +1929,7 @@ export function buildTrialGate(scene, { quality = 'high' } = {}) {
       const nx = dx / d;
       const nz = dz / d;
       const atk = A.gear.attack || { kind: 'melee', range: 1.6, arc: 110, cd: 0.4 };
-      const melee = atk.kind === 'melee' || atk.kind === 'slam';
+      const melee = atk.kind === 'melee' || atk.kind === 'slam' || atk.kind === 'pierce';
       const want = melee ? (atk.range || 1.8) * 0.8 : 6;
 
       // passives
@@ -2025,6 +2033,7 @@ export function buildTrialGate(scene, { quality = 'high' } = {}) {
         A.dir = { x: nx, z: nz };
         const range = (atk.range || 1.8) * A.reach + 0.3;
         if (atk.kind === 'slam') A.warn = tele(worldCircle(e.x, e.z, range, 0xff5a3a, 0.2), A.windT);
+        else if (atk.kind === 'pierce') A.warn = tele(worldLance(e.x, e.z, nx, nz, range, atk.width || 0.9, 0xff5a3a, 0.2), A.windT);
         else if (melee) A.warn = tele(worldCone(e.x, e.z, nx, nz, range, atk.arc || 110, 0xff5a3a, 0.2), A.windT);
         else e.flash = 0.08;
       }
@@ -2067,8 +2076,15 @@ export function buildTrialGate(scene, { quality = 'high' } = {}) {
         if (Math.hypot(p.x - e.x, p.z - e.z) < range + 0.35) c.hurt(2 + crit, e.x, e.z);
       } else if (atk.kind === 'bolt') {
         const n = atk.count || 1;
-        for (let k = 0; k < n; k++) shoot((k - (n - 1) / 2) * (atk.spread || 0.3));
+        const extra = atk.shape === 'crescent' ? { shape: 'crescent', hitR: 0.6, pierce: 99 } : {};
+        for (let k = 0; k < n; k++) shoot((k - (n - 1) / 2) * (atk.spread || 0.3), extra);
         for (let k = 1; k < hits; k++) setTimeout(() => this.state === 'run' && this.au && !this.au.dead && shoot(0), k * 130);
+      } else if (atk.kind === 'pierce') {
+        c.lanceFx({ x: e.x, z: e.z }, f, { range, width: atk.width || 0.9, color: atk.color || 0xff8fc8 });
+        const dx = p.x - e.x;
+        const dz = p.z - e.z;
+        const along = dx * f.x + dz * f.z;
+        if (along > -0.3 && along < range + 0.35 && Math.abs(dx * f.z - dz * f.x) < (atk.width || 0.9) / 2 + 0.35) c.hurt(dmg, e.x, e.z);
       } else if (atk.kind === 'chakram') {
         shoot(-0.25);
         shoot(0.25);
