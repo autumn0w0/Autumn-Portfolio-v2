@@ -559,6 +559,7 @@ export function secretsHTML() {
       ['Tank', 'A Snorlax, of course. Professionally asleep.'],
       ['Rivet', 'A nod to the whole Spider-Verse: the last sentinel of the Spider Order.'],
       ['Anky the ankylosaurus', 'Akhilesh’s favourite dinosaur, and a nod to ARK: Survival Evolved.'],
+      ['The pirate ship in the bay', 'A nod to the Going Merry, the Straw Hat Pirates’ first ship in One Piece. It made it this far; the kraken is another matter.'],
       ['Autumn', 'Akhilesh’s own handle. The masked one by the fire was the developer all along.'],
     ])}
     ${group('Pieces of Akhilesh', [
