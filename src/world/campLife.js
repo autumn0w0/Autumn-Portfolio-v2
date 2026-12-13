@@ -46,7 +46,7 @@ const CA = [Math.cos(COURT.rot), Math.sin(COURT.rot)]; // across the net, player
 const CN = [-CA[1], CA[0]]; // along the net
 const courtS = (a, n) => [COURT.sx + a * CA[0] + n * CN[0], COURT.sy + a * CA[1] + n * CN[1]];
 const cAt = (a, n) => at(...courtS(a, n));
-export const BEACH = { sx: 6.35, sy: 8.74, rx: 4.4, ry: 3.6 };
+export const BEACH = { sx: 6.35, sy: 8.74, rx: 4.9, ry: 4.6 };
 export const KITCHEN = { sx: 10.0, sy: -3.3, r: 3.7 };
 export const SHOP = { sx: -6.6, sy: 9.0, hx: 3.0, hy: 2.3 };
 export const WATER_Y = -0.14;
@@ -65,8 +65,15 @@ function beachUV(sx, sy) {
   const dy = sy - BEACH.sy;
   return { u: dx * BU[0] + dy * BU[1], v: dx * BV[0] + dy * BV[1] };
 }
-const beachE = (u, v) => Math.hypot(v / BEACH.rx, u / BEACH.ry);
-const shore = (v) => 0.1 + 0.35 * Math.sin(v * 1.1 + 0.6);
+// The beach's shape: the sand is the near half of an oval; the water is a bay that keeps opening
+// out between the Gate and Forge roads all the way to the edge of the world. The two roads leave
+// the fire 36° either side of the beach, so the bay can widen by sin 36° per step and still keep
+// two units clear of each road. 1 on the edge, < 1 inside.
+const BEACH_D = Math.hypot(BEACH.sx, BEACH.sy);
+const SEA_FAR = 42; // the bay fades into the horizon about here
+export const seaHalfW = (u) => Math.max(BEACH.rx, 0.588 * (BEACH_D + u) - 2.0);
+const beachE = (u, v) => (u <= 0 ? Math.hypot(v / BEACH.rx, u / BEACH.ry) : Math.max(Math.abs(v) / seaHalfW(u), u / SEA_FAR));
+const shore = (v) => 1.0 + 0.35 * Math.sin(v * 1.1 + 0.6);
 // beach-local (u, v) to screen
 const beachS = (u, v) => [BEACH.sx + u * BU[0] + v * BV[0], BEACH.sy + u * BU[1] + v * BV[1]];
 const beachAt = (u, v) => at(...beachS(u, v));
@@ -597,45 +604,103 @@ function buildCourt({ scene, b, addCol, updaters, interactables }) {
 
 
 
+// The sea's swell at beach-local (u, v): small by the shore, rolling bigger further out, travelling in
+// towards the beach. The ship and the kraken ride the same waves.
+export function waveY(u, v, t) {
+  const A = 0.03 + 0.17 * sstep(u, 1.5, 14);
+  return A * (Math.sin(u * 0.85 + t * 1.5 + 0.4 * Math.sin(v * 0.35)) + 0.45 * Math.sin(v * 0.6 + u * 0.35 - t * 0.9));
+}
+
 // ---------------- the beach (upper right) ----------------
 function buildBeach({ scene, b, addCol, updaters, interactables, rand }) {
-  // water: a rippling disc under the sand; the terrain hides everything but the pool
-  const wgeo = new THREE.RingGeometry(0.001, 1, 40, 8).rotateX(-Math.PI / 2);
+  // water: a rippling sheet over the whole bay, from just under the sand out to the horizon;
+  // the terrain hides it wherever the ground is above the waterline
+  const ROWS = [];
+  for (let u = -0.8; u < SEA_FAR + 6; u += u < 6 ? 0.5 : u < 18 ? 0.9 : 1.6) ROWS.push(u);
+  const COLS = 28;
+  const verts = [];
+  const idx = [];
+  const UV = []; // each vertex's (u, v), for the waves
+  ROWS.forEach((u, r) => {
+    const hw = seaHalfW(Math.max(0, u)) + 0.4;
+    for (let k = 0; k <= COLS; k++) {
+      const v = -hw + (2 * hw * k) / COLS;
+      const q = beachAt(u, v);
+      verts.push(q.x, 0, q.z);
+      UV.push(u, v);
+      if (r && k) {
+        const a = (r - 1) * (COLS + 1) + k - 1;
+        const b2 = r * (COLS + 1) + k - 1;
+        idx.push(a, a + 1, b2, a + 1, b2 + 1, b2);
+      }
+    }
+  });
+  const wgeo = new THREE.BufferGeometry();
+  wgeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  wgeo.setIndex(idx);
+  wgeo.computeVertexNormals();
   const wpos = wgeo.attributes.position;
   const base = Float32Array.from(wpos.array);
-  const water = new THREE.Mesh(wgeo, lam(0x2c6a80, { emissive: 0x0c2a36, transparent: true, opacity: 0.86 }));
-  const c = beachAt(0, 0);
-  water.position.set(c.x, WATER_Y, c.z);
-  water.scale.set(BEACH.rx, 1, BEACH.ry);
-  const T = S(BV[0], BV[1]);
-  water.rotation.y = Math.atan2(-T.z, T.x);
+  const water = new THREE.Mesh(wgeo, lam(0x2c6a80, { emissive: 0x0c2a36, transparent: true, opacity: 0.86, side: THREE.DoubleSide }));
+  water.position.y = WATER_Y;
   water.receiveShadow = true;
   scene.add(water);
+  const T = S(BV[0], BV[1]);
+  const shoreAngle = Math.atan2(-T.z, T.x);
+
+  // breaking waves: lines of foam that roll in towards the beach, spread, and fade on the sand
+  const breakers = [0, 1, 2].map((k) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.2), basic(0xe8f2f6, { transparent: true, opacity: 0, depthWrite: false }));
+    m.rotation.set(-Math.PI / 2, 0, shoreAngle);
+    scene.add(m);
+    return { m, ph: k / 3 };
+  });
+  const BREAK = 5.5; // seconds from out in the bay to the sand
+  updaters.push((dt, t) => {
+    for (const br of breakers) {
+      const f = (t / BREAK + br.ph) % 1; // 0 far out, 1 on the shore
+      const u = 5.2 - f * 4.6;
+      const q = beachAt(u, 0);
+      br.m.position.set(q.x, WATER_Y + waveY(u, 0, t) + 0.03, q.z);
+      br.m.scale.set(seaHalfW(Math.max(0, u)) * 1.7, 1 + f * 2.2, 1);
+      br.m.material.opacity = Math.sin(f * Math.PI) ** 1.5 * 0.55;
+    }
+  });
 
   // foam along the shore, and a few glints on the water
   const foamMat = basic(0xdfeaf0, { transparent: true, opacity: 0.5, depthWrite: false });
   const foams = [];
-  for (let v = -3.3; v <= 3.3; v += 0.42) {
+  for (let v = -4.8; v <= 4.8; v += 0.42) {
     const u = shore(v) + 0.24;
     if (beachE(u, v) > 0.9) continue;
     const q = beachAt(u, v);
     const f = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.08), foamMat.clone());
-    f.rotation.set(-Math.PI / 2, 0, water.rotation.y + Math.atan(0.385 * Math.cos(v * 1.1 + 0.6)));
+    f.rotation.set(-Math.PI / 2, 0, shoreAngle + Math.atan(0.385 * Math.cos(v * 1.1 + 0.6)));
     f.position.set(q.x, WATER_Y + 0.02, q.z);
     scene.add(f);
     foams.push({ f, v, q });
   }
   const glintMat = new THREE.SpriteMaterial({ map: glowTexture('rgba(220,240,255,1)', 'rgba(150,200,255,0)', 64), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  // moonlight glinting near the shore, and further out across the bay
   const glints = [
-    [1.4, -1.0],
-    [2.2, 0.8],
-    [1.0, 1.6],
-    [2.6, -0.4],
+    [2.3, -1.0],
+    [3.1, 0.8],
+    [2.1, 1.6],
+    [3.5, -0.4],
+    [4.5, 2.6],
+    [6.0, -2.8],
+    [8.5, 0.6],
+    [11, -4.5],
+    [13, 4.2],
+    [17, -1.5],
+    [21, 3.5],
+    [26, -5],
   ].map(([u, v], i) => {
     const s = new THREE.Sprite(glintMat.clone());
     const q = beachAt(u, v);
     s.position.set(q.x, WATER_Y + 0.08, q.z);
-    s.scale.set(0.5, 0.5, 1);
+    const sz = u > 4 ? 0.8 + u * 0.03 : 0.5;
+    s.scale.set(sz, sz, 1);
     scene.add(s);
     return { s, ph: i * 1.7 };
   });
@@ -644,7 +709,7 @@ function buildBeach({ scene, b, addCol, updaters, interactables, rand }) {
     for (let i = 0; i < wpos.count; i++) {
       const x = base[i * 3];
       const z = base[i * 3 + 2];
-      wpos.setY(i, Math.sin(x * 6 + t * 1.3) * 0.018 + Math.cos(z * 7 - t * 1.1) * 0.018);
+      wpos.setY(i, waveY(UV[i * 2], UV[i * 2 + 1], t) + Math.sin(x * 6 + t * 1.3) * 0.012 + Math.cos(z * 7 - t * 1.1) * 0.012);
     }
     wpos.needsUpdate = true;
     wgeo.computeVertexNormals();
@@ -704,6 +769,548 @@ function buildBeach({ scene, b, addCol, updaters, interactables, rand }) {
   }
 
   buildShark({ scene, updaters, interactables, towel: beachAt(-1.0, -0.3) });
+  buildShip({ scene, updaters, pos: beachAt(8.5, -0.8) });
+  buildKraken({ scene, updaters, head: beachAt(11.5, 3.4), ship: beachAt(8.5, -0.8) });
+}
+// ---------------- the kraken, lurking off the ship ----------------
+// A horned head that barely breaks the surface, burning red eyes and a hooked beak, a red glow in the
+// water beneath it, and spiked tentacles round it and wrapped up the ship's side. Every half a minute
+// it surges up; every few seconds one arm rears high and slams the water.
+function buildKraken({ scene, updaters, head, ship }) {
+  const skin = lam(0x3a1420);
+  const skinL = lam(0x56192a);
+  const sucker = lam(0xc86a6a);
+  const horn = lam(0x1a0a0e);
+  const eyeM = basic(0xff3a12);
+  const glow = glowTexture('rgba(255,80,30,1)', 'rgba(255,30,0,0)', 64);
+  const SEG = 11;
+  const tentacles = [];
+
+  // one arm: a chain of tapering segments, each jointed to the last; hooks down the outside of the
+  // curl, suckers down the inside. `curl` is how hard it bends over, `r` how thick it is at the root.
+  function tentacle(x, z, len, facing, ph, { r = 0.36, curl = 1 } = {}) {
+    const root = new THREE.Group();
+    root.position.set(x, 0, z);
+    root.rotation.y = facing;
+    scene.add(root);
+    let parent = root;
+    const joints = [];
+    const L = len / SEG;
+    for (let i = 0; i < SEG; i++) {
+      const j = new THREE.Group();
+      j.position.y = i ? L : 0;
+      parent.add(j);
+      const r0 = r * (1 - i / SEG) + 0.035;
+      const r1 = r * (1 - (i + 1) / SEG) + 0.035;
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L * 1.06, 7).translate(0, L / 2, 0), i % 2 ? skin : skinL);
+      seg.castShadow = true;
+      j.add(seg);
+      if (i % 2 && i < SEG - 1) {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(r0 * 0.42, 5, 4), sucker);
+        s.position.set(r0 * 0.85, L / 2, 0);
+        s.scale.set(0.45, 1, 1);
+        j.add(s);
+        const h = new THREE.Mesh(new THREE.ConeGeometry(r0 * 0.32, r0 * 1.3, 4), horn);
+        h.position.set(-r0 * 0.95, L * 0.55, 0);
+        h.rotation.z = Math.PI / 2 + 0.5; // hooked back down the arm
+        j.add(h);
+      }
+      joints.push(j);
+      parent = j;
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.62, 18).rotateX(-Math.PI / 2), basic(0xdfeaf0, { transparent: true, opacity: 0.35, depthWrite: false }));
+    scene.add(ring);
+    tentacles.push({ root, joints, ph, ring, len, curl, x, z, lash: -1 });
+  }
+
+  // the head: a horned, ridged dome, eyes and beak turned towards the camp
+  const H = new THREE.Group();
+  H.position.set(head.x, 0, head.z);
+  H.rotation.y = faceScreen(-0.588, -0.809);
+  scene.add(H);
+  const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), skin);
+  dome.scale.set(2.1, 1.5, 2.3);
+  dome.castShadow = true;
+  H.add(dome);
+  const brow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 0), skinL);
+  brow.position.set(0, 0.75, 1.5);
+  brow.scale.set(2.6, 0.55, 1);
+  H.add(brow);
+  for (let k = 0; k < 7; k++) {
+    // a ridge of horns down the back of the head, longest in the middle
+    const hn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6 + (3 - Math.abs(k - 3)) * 0.22, 5), horn);
+    hn.position.set(0, 1.35 - Math.abs(k - 3) * 0.1, 1.0 - k * 0.45);
+    hn.rotation.x = -0.5;
+    H.add(hn);
+  }
+  for (const sx of [-1, 1]) {
+    const hn = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.1, 5), horn);
+    hn.position.set(sx * 1.25, 1.0, 1.0);
+    hn.rotation.set(-0.3, 0, -sx * 0.7);
+    H.add(hn);
+  }
+  // a hooked beak, open, just at the waterline
+  for (const sy of [1, -1]) {
+    const bk = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 4), horn);
+    bk.position.set(0, -0.05 + sy * 0.18, 2.2);
+    bk.rotation.x = Math.PI / 2 + sy * 0.35;
+    H.add(bk);
+  }
+  const eyes = [];
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), eyeM);
+    e.position.set(sx * 0.85, 0.42, 2.0);
+    e.scale.set(1.25, 0.6, 0.6);
+    e.rotation.z = sx * 0.35; // slanted, angry
+    H.add(e);
+    const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.06), basic(0x050202));
+    pupil.position.set(sx * 0.85, 0.42, 2.17);
+    H.add(pupil);
+    const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    h.scale.set(1.5, 1.5, 1);
+    e.add(h);
+    eyes.push({ e, pupil, h });
+  }
+  // a red glow in the water underneath it
+  const under = new THREE.Mesh(new THREE.CircleGeometry(5.5, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow, color: 0xff2a10, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  under.position.set(head.x, WATER_Y + 0.04, head.z);
+  scene.add(under);
+
+  // nine arms in a ring round the head, and three up the ship's side and over its rail
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * TAU + 0.3;
+    const d = 3.0 + (k % 2) * 0.9;
+    tentacle(head.x + Math.cos(a) * d, head.z + Math.sin(a) * d, 4.6 + (k % 3) * 0.9, a + Math.PI / 2, k * 1.3, { r: 0.4 + (k % 2) * 0.08 });
+  }
+  for (const [ox, oz, f, len] of [
+    [1.6, 1.4, 0.6, 5.2],
+    [-1.4, 2.0, 2.4, 5.6],
+    [0.2, -1.9, 4.2, 4.8],
+  ])
+    tentacle(ship.x + ox, ship.z + oz, len, f, 7 + ox, { r: 0.3, curl: 1.8 });
+
+  // splashes where an arm slams down: a spreading ring and a burst of droplets
+  const splashes = [];
+  const dropM = basic(0xe8f2f6, { transparent: true, opacity: 0.9 });
+  function splash(x, z) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.75, 22).rotateX(-Math.PI / 2), basic(0xe8f2f6, { transparent: true, opacity: 0.8, depthWrite: false }));
+    ring.position.set(x, WATER_Y + 0.05, z);
+    scene.add(ring);
+    const drops = [];
+    for (let k = 0; k < 14; k++) {
+      const d = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07 + Math.random() * 0.07, 0), dropM);
+      d.position.set(x, WATER_Y + 0.1, z);
+      const a = Math.random() * TAU;
+      const sp = 1.5 + Math.random() * 2.5;
+      d.userData.v = new THREE.Vector3(Math.cos(a) * sp, 4 + Math.random() * 3.5, Math.sin(a) * sp);
+      scene.add(d);
+      drops.push(d);
+    }
+    splashes.push({ ring, drops, life: 1.4 });
+  }
+
+  const PERIOD = 30;
+  const LASH = 1.6; // seconds an arm takes to rear up and slam down
+  let nextLash = 3;
+  const tip = new THREE.Vector3();
+  updaters.push((dt, t) => {
+    // 0 = lurking low, 1 = fully risen; a slow swell up and back down each period
+    const ph = (t % PERIOD) / PERIOD;
+    const rise = ph < 0.5 ? 0 : Math.sin(((ph - 0.5) / 0.5) * Math.PI);
+    const k = 0.35 + 0.65 * rise * rise * (3 - 2 * rise);
+    H.position.y = WATER_Y - 1.2 + k * 0.75 + Math.sin(t * 0.9) * 0.06;
+    H.rotation.z = Math.sin(t * 0.5) * 0.05;
+    under.material.opacity = 0.25 + 0.25 * k + Math.sin(t * 2.3) * 0.06;
+    for (const { e, pupil, h } of eyes) {
+      const blink = Math.sin(t * 0.6) > 0.985 ? 0.1 : 1;
+      e.scale.y = 0.6 * blink;
+      pupil.scale.y = blink;
+      h.material.opacity = (0.6 + 0.4 * k + Math.sin(t * 4) * 0.08) * blink;
+    }
+    // every few seconds one arm rears up and slams the water
+    if (t > nextLash) {
+      const tn = tentacles[Math.floor(Math.random() * tentacles.length)];
+      if (tn.lash < 0) tn.lash = 0;
+      nextLash = t + 3 + Math.random() * 3;
+    }
+    for (const tn of tentacles) {
+      let rear = 0;
+      if (tn.lash >= 0) {
+        tn.lash += dt / LASH;
+        const f = tn.lash;
+        // rise straight and tall, hang, then whip over and down
+        rear = f < 0.55 ? Math.sin((f / 0.55) * Math.PI * 0.5) : 1 - (f - 0.55) / 0.45;
+        const whip = f < 0.55 ? 0 : (f - 0.55) / 0.45;
+        if (f >= 1) {
+          tn.lash = -1;
+          tn.joints.at(-1).getWorldPosition(tip);
+          splash(tip.x, tip.z);
+        }
+        tn.whip = whip;
+      } else tn.whip = 0;
+      tn.root.position.y = WATER_Y - 0.3 - (1 - Math.max(k, rear)) * tn.len * 0.6;
+      tn.joints.forEach((j, i) => {
+        const f = i / SEG;
+        const sway = Math.sin(t * 1.3 + tn.ph - i * 0.45) * (0.1 + f * 0.2);
+        const curl = 0.06 + f * (0.24 + 0.18 * k) * tn.curl;
+        // rearing straightens the arm; the whip throws it over, hardest at the tip
+        j.rotation.z = curl * (1 - rear) + sway * (1 - rear * 0.7) + tn.whip * (0.25 + f * 0.35);
+        j.rotation.x = Math.sin(t * 0.7 + tn.ph * 1.7 - i * 0.3) * 0.09 * f;
+      });
+      const w = (t * 0.7 + tn.ph) % 1;
+      tn.ring.position.set(tn.x, WATER_Y + 0.03, tn.z);
+      tn.ring.scale.setScalar(1 + w * 1.8);
+      tn.ring.material.opacity = 0.4 * (1 - w) * (0.4 + 0.6 * Math.max(k, rear));
+    }
+    for (const sp of splashes) {
+      sp.life -= dt;
+      const f = 1 - sp.life / 1.4;
+      sp.ring.scale.setScalar(1 + f * 5);
+      sp.ring.material.opacity = 0.8 * (1 - f);
+      for (const d of sp.drops) {
+        d.userData.v.y -= 14 * dt;
+        d.position.addScaledVector(d.userData.v, dt);
+        d.visible = d.position.y > WATER_Y;
+      }
+      if (sp.life <= 0) {
+        scene.remove(sp.ring);
+        sp.drops.forEach((d) => scene.remove(d));
+      }
+    }
+    for (let n = splashes.length - 1; n >= 0; n--) if (splashes[n].life <= 0) splashes.splice(n, 1);
+  });
+}
+
+// ---------------- a caravel pirate ship at anchor out in the bay ----------------
+// Built along +x (bow at +x, beam along z), then turned so the camera sees it three-quarters on.
+function buildShip({ scene, updaters, pos }) {
+  const ship = new THREE.Group();
+  ship.name = 'pirate-ship';
+  const rock = new THREE.Group(); // rolls and pitches on the swell
+  ship.add(rock);
+
+  // Materials matching the caravel palette
+  const hullWood = lam(0xc8833e);   // warm honey-brown hull
+  const darkWood = lam(0x613b21);   // dark timber trim, keel & rails
+  const deckWood = lam(0xe5cfa8);   // light bleached planking
+  const cabinWall = lam(0xf4ead5);  // cream cabin walls
+  const sheepWhite = lam(0xf2efe9); // figurehead & hull stripes
+  const hornTan = lam(0xc9b496);    // sheep horns & rigging
+  const iron = lam(0x474a50);       // anchor & cannon barrel
+  const redPennant = lam(0xc63228, { side: THREE.DoubleSide });
+  const leafGreen = lam(0x4d8a31);
+  const orangeFruit = lam(0xf08218);
+  const lit = basic(0xffcf86);
+
+  // 1. ROUNDED CARAVEL HULL & KEEL
+  const hg = new THREE.BoxGeometry(5.2, 1.55, 2.35, 12, 4, 4);
+  const hp = hg.attributes.position;
+  for (let i = 0; i < hp.count; i++) {
+    let x = hp.getX(i);
+    let y = hp.getY(i);
+    let z = hp.getZ(i);
+    const nx = x / 2.6; // -1 (stern) to +1 (bow)
+    const ny = (y + 0.775) / 1.55; // 0 (keel) to 1 (gunwale)
+
+    // Taper smoothly toward bow and slightly toward stern
+    const bowTaper = 1 - 0.78 * Math.pow(Math.max(0, nx), 1.8);
+    const sternTaper = 1 - 0.35 * Math.pow(Math.max(0, -nx), 2.0);
+    // Rounded belly cross-section
+    const belly = Math.sin(Math.max(0.08, ny) * Math.PI * 0.68);
+    z *= bowTaper * sternTaper * belly;
+
+    // Sheer curve (swept-up bow and higher stern castle)
+    if (ny > 0.45) {
+      y += 0.28 * Math.pow(Math.max(0, nx), 2) + 0.42 * Math.pow(Math.max(0, -nx), 1.8);
+    }
+    // Rocker keel curve
+    if (ny <= 0.45) {
+      y += 0.35 * Math.pow(Math.abs(nx), 2.2);
+    }
+    hp.setXYZ(i, x, y, z);
+  }
+  hg.computeVertexNormals();
+  part(rock, hg, hullWood, 0, 0.15, 0);
+
+  // Dark wooden keel, stern rudder & stempost
+  part(rock, new THREE.BoxGeometry(4.4, 0.18, 0.16), darkWood, 0, -0.52, 0);
+  part(rock, new THREE.BoxGeometry(0.55, 1.25, 0.14), darkWood, -2.55, 0.25, 0); // rudder
+  for (const ry of [0.05, 0.45]) {
+    part(rock, new THREE.BoxGeometry(0.62, 0.06, 0.18), iron, -2.52, ry, 0);
+  }
+
+  // White vertical hull ribs & dark gunwale rails
+  for (const s of [-1, 1]) {
+    part(rock, new THREE.BoxGeometry(3.6, 0.12, 0.12), darkWood, 0.1, 0.96, s * 1.02);
+    // Decorative scroll-blocks on gunwales
+    part(rock, new THREE.CylinderGeometry(0.13, 0.13, 0.14, 8).rotateX(Math.PI / 2), darkWood, 0.35, 1.04, s * 1.02);
+    part(rock, new THREE.CylinderGeometry(0.13, 0.13, 0.14, 8).rotateX(Math.PI / 2), darkWood, -1.05, 1.12, s * 0.98);
+    // Vertical cream ribs
+    for (const rx of [0.15, -1.25]) {
+      part(rock, new THREE.BoxGeometry(0.12, 0.95, 0.06), sheepWhite, rx, 0.42, s * 1.05, true, [s * 0.18, 0, 0]);
+    }
+  }
+
+  // 2. DECKS, RAILINGS & STERN CABIN
+  // Main waist deck & raised foredeck
+  part(rock, new THREE.BoxGeometry(2.6, 0.1, 1.9), deckWood, 0.1, 0.85, 0);
+  part(rock, new THREE.BoxGeometry(1.5, 0.1, 1.55), deckWood, 1.75, 1.06, 0);
+  // Raised quarterdeck (stern)
+  part(rock, new THREE.BoxGeometry(1.75, 0.32, 1.78), darkWood, -1.82, 1.06, 0);
+  part(rock, new THREE.BoxGeometry(1.7, 0.08, 1.72), deckWood, -1.82, 1.24, 0);
+
+  // Curved bow & stern wooden railings
+  const makeRail = (cx, y, rx, rz, startA, endA, posts) => {
+    for (let i = 0; i <= posts; i++) {
+      const a = startA + (i / posts) * (endA - startA);
+      const px = cx + Math.cos(a) * rx;
+      const pz = Math.sin(a) * rz;
+      part(rock, new THREE.CylinderGeometry(0.03, 0.03, 0.28, 5), darkWood, px, y + 0.14, pz);
+    }
+    const pts = [];
+    for (let i = 0; i <= 16; i++) {
+      const a = startA + (i / 16) * (endA - startA);
+      pts.push(new THREE.Vector3(cx + Math.cos(a) * rx, y + 0.28, Math.sin(a) * rz));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    part(rock, new THREE.TubeGeometry(curve, 16, 0.04, 5, false), darkWood, 0, 0, 0);
+  };
+  makeRail(1.65, 1.08, 1.15, 0.82, -Math.PI * 0.45, Math.PI * 0.45, 7); // bow rail
+  makeRail(-1.85, 1.26, 0.92, 0.84, Math.PI * 0.55, Math.PI * 1.45, 7); // stern rail
+
+  // White-walled arched cabin on the quarterdeck
+  part(rock, new THREE.BoxGeometry(1.15, 0.72, 1.18), cabinWall, -1.92, 1.62, 0);
+  // Arched wooden roof
+  const roofG = new THREE.CylinderGeometry(0.62, 0.62, 1.24, 10, 1, false, 0, Math.PI);
+  roofG.rotateZ(Math.PI / 2);
+  roofG.rotateY(Math.PI / 2);
+  const roof = part(rock, roofG, hullWood, -1.92, 1.98, 0);
+  roof.scale.set(1, 0.42, 1);
+  // Cabin front door & side mullioned windows
+  part(rock, new THREE.BoxGeometry(0.06, 0.52, 0.34), darkWood, -1.33, 1.54, 0);
+  part(rock, new THREE.BoxGeometry(0.07, 0.14, 0.14), lit, -1.33, 1.66, 0, false);
+  for (const s of [-1, 1]) {
+    for (const wx of [-1.68, -2.12]) {
+      part(rock, new THREE.BoxGeometry(0.24, 0.24, 0.05), darkWood, wx, 1.66, s * 0.60);
+      part(rock, new THREE.BoxGeometry(0.18, 0.18, 0.06), lit, wx, 1.66, s * 0.60, false);
+    }
+  }
+
+  // Tangerine trees in planter boxes flanking the cabin door
+  for (const s of [-1, 1]) {
+    part(rock, new THREE.BoxGeometry(0.45, 0.24, 0.28), darkWood, -1.12, 1.38, s * 0.66);
+    for (const bx of [-1.22, -1.02]) {
+      part(rock, new THREE.DodecahedronGeometry(0.17, 0), leafGreen, bx, 1.58, s * 0.66);
+      part(rock, new THREE.SphereGeometry(0.035, 5, 5), orangeFruit, bx + 0.08, 1.62, s * 0.78);
+      part(rock, new THREE.SphereGeometry(0.035, 5, 5), orangeFruit, bx - 0.06, 1.54, s * 0.80);
+    }
+  }
+
+  // Side cannon ports & hanging iron anchors
+  for (const s of [-1, 1]) {
+    part(rock, new THREE.BoxGeometry(0.26, 0.24, 0.08), darkWood, -1.55, 0.78, s * 0.96);
+    part(rock, new THREE.CylinderGeometry(0.06, 0.07, 0.2, 6).rotateX(Math.PI / 2), iron, -1.55, 0.78, s * 1.0);
+    // Anchor
+    const az = s * 1.02;
+    part(rock, new THREE.CylinderGeometry(0.025, 0.025, 0.48, 5), iron, -1.95, 0.64, az);
+    part(rock, new THREE.BoxGeometry(0.24, 0.04, 0.04), iron, -1.95, 0.82, az);
+    part(rock, new THREE.TorusGeometry(0.16, 0.025, 4, 8, Math.PI).rotateZ(Math.PI), iron, -1.95, 0.44, az);
+  }
+
+  // 3. SHEEP FIGUREHEAD ("MERRY") & BOW CANNON
+  const bowGroup = new THREE.Group();
+  bowGroup.position.set(2.55, 0.95, 0);
+  rock.add(bowGroup);
+
+  // Curved white neck & chest wrap
+  const neckCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.35, -0.35, 0),
+    new THREE.Vector3(0.05, 0.05, 0),
+    new THREE.Vector3(0.28, 0.55, 0),
+  ]);
+  part(bowGroup, new THREE.TubeGeometry(neckCurve, 8, 0.17, 7, false), sheepWhite, 0, 0, 0);
+  // White chest garland wrapping back onto the bow cheeks
+  for (const s of [-1, 1]) {
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.05, -0.18, 0),
+      new THREE.Vector3(-0.25, -0.32, s * 0.45),
+      new THREE.Vector3(-0.95, -0.15, s * 0.78),
+    ]);
+    part(bowGroup, new THREE.TubeGeometry(armCurve, 8, 0.10, 6, false), sheepWhite, 0, 0, 0);
+  }
+  // Bow cannon protruding beneath the neck
+  part(bowGroup, new THREE.CylinderGeometry(0.09, 0.11, 0.35, 8).rotateZ(Math.PI / 2), iron, 0.22, -0.22, 0);
+
+  // Sheep head, snout, eyes & curled horns
+  const head = part(bowGroup, new THREE.DodecahedronGeometry(0.32, 1), sheepWhite, 0.45, 0.72, 0);
+  head.scale.set(1.25, 0.95, 0.92);
+  for (const s of [-1, 1]) {
+    // Eyes
+    part(bowGroup, new THREE.SphereGeometry(0.055, 6, 6), sheepWhite, 0.54, 0.78, s * 0.25);
+    part(bowGroup, new THREE.SphereGeometry(0.032, 6, 6), basic(0x181818), 0.57, 0.78, s * 0.28, false);
+    // Curled ram horns
+    const hornCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.36, 0.88, s * 0.18),
+      new THREE.Vector3(0.15, 0.96, s * 0.34),
+      new THREE.Vector3(0.08, 0.74, s * 0.40),
+      new THREE.Vector3(0.24, 0.66, s * 0.36),
+    ]);
+    part(bowGroup, new THREE.TubeGeometry(hornCurve, 10, 0.065, 6, false), hornTan, 0, 0, 0);
+  }
+
+  // 4. STRAW HAT JOLLY ROGER SAIL TEXTURE
+  const sc = document.createElement('canvas');
+  sc.width = 256;
+  sc.height = 256;
+  const ctx = sc.getContext('2d');
+  ctx.fillStyle = '#efe7d6';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Crossbones
+  ctx.strokeStyle = '#24201e';
+  ctx.fillStyle = '#faf6ee';
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
+  for (const [x1, y1, x2, y2] of [[56, 56, 200, 200], [200, 56, 56, 200]]) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    for (const [kx, ky] of [[x1, y1], [x2, y2]]) {
+      ctx.beginPath();
+      ctx.arc(kx - 5, ky, 9, 0, TAU);
+      ctx.arc(kx + 5, ky, 9, 0, TAU);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.lineWidth = 16;
+    }
+  }
+  // Skull & jaw
+  ctx.lineWidth = 5;
+  ctx.fillStyle = '#faf6ee';
+  ctx.beginPath();
+  ctx.arc(128, 124, 44, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillRect(104, 154, 48, 26);
+  ctx.strokeRect(104, 154, 48, 26);
+  // Teeth grid
+  ctx.beginPath();
+  ctx.moveTo(104, 167);
+  ctx.lineTo(152, 167);
+  for (const tx of [116, 128, 140]) {
+    ctx.moveTo(tx, 154);
+    ctx.lineTo(tx, 180);
+  }
+  ctx.stroke();
+  // Eye sockets & nose
+  ctx.fillStyle = '#24201e';
+  ctx.beginPath();
+  ctx.arc(112, 126, 11, 0, TAU);
+  ctx.arc(144, 126, 11, 0, TAU);
+  ctx.arc(128, 143, 5, 0, TAU);
+  ctx.fill();
+  // Straw hat
+  ctx.fillStyle = '#f2c844';
+  ctx.beginPath();
+  ctx.arc(128, 96, 40, Math.PI, 0);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#d6382c'; // red ribbon
+  ctx.fillRect(88, 86, 80, 10);
+  ctx.strokeRect(88, 86, 80, 10);
+  ctx.fillStyle = '#f2c844'; // brim
+  ctx.beginPath();
+  ctx.ellipse(128, 97, 68, 10, 0, 0, TAU);
+  ctx.fill();
+  ctx.stroke();
+
+  const sailTex = new THREE.CanvasTexture(sc);
+  sailTex.colorSpace = THREE.SRGBColorSpace;
+  const mainSailMat = new THREE.MeshLambertMaterial({ map: sailTex, side: THREE.DoubleSide });
+  const aftSailMat = lam(0xefe7d6, { side: THREE.DoubleSide });
+
+  // 5. MASTS, BILLOWING SAILS, CROW'S NEST, RIGGING & RED PENNANT
+  const makeSail = (w, h) => {
+    const g = new THREE.PlaneGeometry(w, h, 6, 4);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / (w / 2);
+      const v = p.getY(i) / (h / 2);
+      p.setZ(i, 0.34 * (1 - u * u) * (1 - 0.35 * v * v));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+
+  // Mainmast (amidships)
+  part(rock, new THREE.CylinderGeometry(0.08, 0.11, 4.4, 8), hullWood, 0.35, 3.05, 0);
+  // Main yardarm & Jolly Roger square sail
+  part(rock, new THREE.CylinderGeometry(0.055, 0.055, 2.75, 6).rotateX(Math.PI / 2), hullWood, 0.42, 4.15, 0);
+  const mainSail = part(rock, makeSail(2.45, 2.05), mainSailMat, 0.52, 3.12, 0);
+  mainSail.rotation.y = Math.PI / 2;
+  // Crow's nest
+  part(rock, new THREE.CylinderGeometry(0.34, 0.25, 0.32, 8), hullWood, 0.35, 4.52, 0);
+  part(rock, new THREE.CylinderGeometry(0.36, 0.36, 0.06, 8), darkWood, 0.35, 4.68, 0);
+
+  // Red triangular pennant at mainmast peak
+  const flagShape = new THREE.Shape();
+  flagShape.moveTo(0, 0.14);
+  flagShape.lineTo(-0.85, 0.02);
+  flagShape.lineTo(0, -0.14);
+  const flag = part(rock, new THREE.ShapeGeometry(flagShape), redPennant, 0.35, 5.05, 0, false);
+
+  // Mizzenmast (aft) with lateen / triangular sail
+  part(rock, new THREE.CylinderGeometry(0.055, 0.075, 2.6, 7), hullWood, -1.75, 3.1, 0);
+  const aftYard = part(rock, new THREE.CylinderGeometry(0.04, 0.04, 1.85, 6), hullWood, -1.72, 3.65, 0);
+  aftYard.rotation.z = -0.68;
+  const aftSailGeo = new THREE.BufferGeometry();
+  aftSailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+    -1.0, 3.05, 0,
+    -2.35, 4.22, 0,
+    -2.32, 3.18, 0.16,
+  ]), 3));
+  aftSailGeo.computeVertexNormals();
+  part(rock, aftSailGeo, aftSailMat, 0, 0, 0);
+
+  // Standing rigging stays & rope shrouds
+  const addStay = (p1, p2, r = 0.016) => {
+    const v1 = new THREE.Vector3(...p1);
+    const v2 = new THREE.Vector3(...p2);
+    const mid = v1.clone().add(v2).multiplyScalar(0.5);
+    const len = v1.distanceTo(v2);
+    const stay = part(rock, new THREE.CylinderGeometry(r, r, len, 4), hornTan, mid.x, mid.y, mid.z, false);
+    stay.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v2.clone().sub(v1).normalize());
+  };
+  addStay([0.35, 4.92, 0], [2.65, 1.45, 0]);   // forestay to sheep neck
+  addStay([0.35, 4.92, 0], [-1.75, 4.35, 0]);  // topmast stay
+  for (const s of [-1, 1]) {
+    addStay([0.35, 4.45, 0], [-0.45, 1.05, s * 0.95], 0.014);
+    addStay([0.35, 4.45, 0], [-0.85, 1.08, s * 0.95], 0.014);
+    // Ratline rungs on shrouds
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 7;
+      addStay(
+        [0.35 + (-0.45 - 0.35) * t, 4.45 + (1.05 - 4.45) * t, s * 0.95 * t],
+        [0.35 + (-0.85 - 0.35) * t, 4.45 + (1.08 - 4.45) * t, s * 0.95 * t],
+        0.012
+      );
+    }
+  }
+
+  // 6. PLACEMENT & GENTLE ANCHOR MOTION
+  ship.position.set(pos.x, WATER_Y + 0.32, pos.z);
+  ship.rotation.y = faceScreen(1, 0.55) - Math.PI / 2 + Math.PI; // turned 180°: bow points the other way
+  ship.scale.setScalar(1.1);
+  scene.add(ship);
+
+  updaters.push((dt, t) => {
+    ship.position.y = WATER_Y + 0.32 + Math.sin(t * 0.8) * 0.06;
+    rock.rotation.x = Math.sin(t * 0.7) * 0.04; // roll
+    rock.rotation.z = Math.sin(t * 0.5 + 1) * 0.02; // pitch
+    flag.rotation.y = Math.sin(t * 3.2) * 0.16;
+  });
 }
 
 // Nibbles, a chubby little shark: two minutes on the sand, then two minutes cruising the water, and round again.

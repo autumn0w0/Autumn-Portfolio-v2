@@ -649,6 +649,7 @@ export function buildCamp(scene, { quality = 'high' } = {}) {
     const z = Math.sin(a) * r;
     if (onRoad(x, z, 2.6 + (r > 16 ? 0.8 : 0))) continue;
     if (yardE(x, z) < 1.45) continue;
+    if (inZone(x, z, 0.12)) continue; // no trees on the beach or out in the bay
     if (!free(x, z, 0.6)) continue;
     const y = heightAt(x, z) - 0.15;
     // trees between the camp and the camera stay low so they never hide the player
