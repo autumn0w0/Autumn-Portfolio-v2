@@ -241,7 +241,7 @@ export class Player {
     if (!acc) return;
     const r = this.rig;
     const C = acc.color || 0xffd257;
-    const metal = new THREE.MeshLambertMaterial({ color: 0x8a8e96, flatShading: true });
+    const metal = new THREE.MeshLambertMaterial({ color: 0x0d0c0f, flatShading: true }); // black, to match the wanderer's armour
     const gold = new THREE.MeshLambertMaterial({ color: PAL.gold, flatShading: true });
     const glowM = new THREE.MeshBasicMaterial({ color: C, toneMapped: false });
     const put = (parent, geo, m, x, y, z) => {

@@ -237,7 +237,7 @@ function tatter(geo, amount, seed = 1) {
   return geo;
 }
 
-export function buildWanderer(look = LOOKS.wanderer) {
+export function buildHoodedKnight(look = LOOKS.wanderer) {
   const L = { ...LOOKS.wanderer, ...look };
   const root = new THREE.Group();
   const body = new THREE.Group(); // bobs and leans
@@ -408,6 +408,152 @@ export function buildWanderer(look = LOOKS.wanderer) {
   lan.add(light);
 
   return { root, body, torso, head, legs, arms, cloak: cloakMesh, light, core };
+}
+
+// ---------------- the Wanderer: the playable character ----------------
+// An original dark knight: chunky charcoal plate with crimson trim, a vented great helm with
+// glowing red eyes and backswept horns, big spiked pauldrons, spiked bracers, a ragged crimson
+// cape, and a chibi-heavy head. A sword on the back and a lantern at the hip.
+// Same skeleton as buildAdventurer, so every walk, strike and held weapon in player.js fits it.
+export function buildWanderer() {
+  const r = buildAdventurer({ cloak: 0x4e3020, trim: 0xb02a2e, leather: 0x1c1b1f, boots: 0x141317, pack: false, lantern: true });
+  r.head.children.forEach((c) => (c.visible = false));
+  // hide the rig's cloak, hem, mantle and clasp: the new cape below replaces them
+  r.torso.children.forEach((c) => {
+    const t = c.geometry && c.geometry.type;
+    const g = c.geometry && c.geometry.parameters;
+    if (t === 'TorusGeometry' || t === 'SphereGeometry' || (g && (g.openEnded || g.radiusBottom === 0.42))) c.visible = false;
+  });
+
+  const blk = lam(0x1c1b1f);                          // main armor, near-black
+  const blkLt = lam(0x2a282d);                        // lighter plates / grille bars
+  const blkDk = lam(0x0d0c0f);                        // recesses
+  const red = lam(0xa3262a, { emissive: 0x1a0505 });  // trim and cape
+  const glow = basic(0xff2a1c);                       // eyes
+  const pauld = lam(0x050506);                        // shoulder pads: true black, so the light doesn't turn them grey
+
+  r.torso.scale.set(1.16, 1, 1.12);
+
+  // ---- chest: faceted black breastplate, ribbed abdomen, crimson trim and emblem ----
+  const chest = part(r.torso, new THREE.CylinderGeometry(0.32, 0.27, 0.42, 6), blk, 0, 0.5, 0.02);
+  chest.rotation.y = Math.PI / 6;
+  part(r.torso, new THREE.CylinderGeometry(0.28, 0.28, 0.035, 6), red, 0, 0.3, 0.02).rotation.y = Math.PI / 6; // chest hem trim
+  // emblem: a crimson diamond with a dark core (original design, not a creature)
+  const emb = part(r.torso, new THREE.BoxGeometry(0.17, 0.17, 0.04), red, 0, 0.52, 0.29);
+  emb.rotation.z = Math.PI / 4;
+  part(r.torso, new THREE.BoxGeometry(0.08, 0.08, 0.05), blkDk, 0, 0.52, 0.3).rotation.z = Math.PI / 4;
+  // stacked ab plates
+  [0.4, 0.33, 0.26].forEach((y, i) => part(r.torso, new THREE.BoxGeometry(0.28 - i * 0.02, 0.055, 0.07), blkLt, 0, y, 0.26 - i * 0.005));
+  // waist, belt, buckle
+  part(r.torso, new THREE.CylinderGeometry(0.27, 0.28, 0.14, 6), blk, 0, 0.17, 0).rotation.y = Math.PI / 6;
+  part(r.torso, new THREE.CylinderGeometry(0.31, 0.31, 0.07, 7), red, 0, 0.07, 0);
+  const buckle = part(r.torso, new THREE.BoxGeometry(0.11, 0.11, 0.05), blkLt, 0, 0.07, 0.31);
+  buckle.rotation.z = Math.PI / 4;
+  part(r.torso, new THREE.BoxGeometry(0.05, 0.05, 0.06), red, 0, 0.07, 0.32).rotation.z = Math.PI / 4;
+  // front tasset: black plate with a row of crimson shards
+  part(r.torso, new THREE.BoxGeometry(0.26, 0.16, 0.06), blk, 0, -0.04, 0.26).rotation.x = 0.12;
+  [-0.11, -0.055, 0, 0.055, 0.11].forEach((x, i) => {
+    const h = i === 2 ? 0.26 : 0.2;
+    const shard = part(r.torso, new THREE.ConeGeometry(0.035, h, 4), red, x, -0.15 - (h - 0.2) / 2, 0.27);
+    shard.rotation.x = Math.PI;
+  });
+  // side hip plates
+  for (const s of [-1, 1]) {
+    const hip = part(r.torso, new THREE.BoxGeometry(0.1, 0.22, 0.22), blk, s * 0.28, -0.02, 0);
+    hip.rotation.z = s * 0.1;
+    part(r.torso, new THREE.BoxGeometry(0.02, 0.22, 0.23), red, s * 0.335, -0.02, 0);
+  }
+
+  // ---- crimson cape: a curved sheet wrapped round the back, falling in folds to a torn hem ----
+  // Pivots at the shoulders: player.js swings it (r.cloak) as he walks and runs.
+  const cape = new THREE.Group();
+  cape.position.set(0, 0.74, 0);
+  r.torso.add(cape);
+  const capeH = 1.15;
+  const capeGeo = new THREE.CylinderGeometry(0.3, 0.56, capeH, 16, 5, true, Math.PI * 0.68, Math.PI * 0.64); // the back only, open at the front
+  {
+    // soft vertical folds that deepen towards the hem
+    const pos = capeGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const t = (capeH / 2 - y) / capeH; // 0 at the shoulders, 1 at the hem
+      const k = 1 + 0.09 * t * Math.cos(Math.atan2(x, z) * 9);
+      pos.setX(i, x * k);
+      pos.setZ(i, z * k);
+    }
+  }
+  tatter(capeGeo, 0.22, 5);
+  const capeRed = lam(0xa3262a, { emissive: 0x1a0505 });
+  const capeIn = lam(0x4a1214, { side: THREE.BackSide });
+  part(cape, capeGeo, capeRed, 0, -capeH / 2, 0);
+  part(cape, capeGeo, capeIn, 0, -capeH / 2, 0);
+  // a short standing collar behind the helm
+  const collarGeo = new THREE.CylinderGeometry(0.36, 0.3, 0.15, 12, 1, true, Math.PI * 0.62, Math.PI * 0.76);
+  part(cape, collarGeo, lam(0xa3262a, { emissive: 0x1a0505, side: THREE.DoubleSide }), 0, 0.07, 0);
+  part(cape, new THREE.CylinderGeometry(0.305, 0.305, 0.03, 12, 1, true, Math.PI * 0.62, Math.PI * 0.76), lam(0x0d0c0f, { side: THREE.DoubleSide }), 0, 0.0, 0); // dark seam
+
+  // ---- great helm: black dome, crimson stripe, vented visor, glowing eyes, backswept horns ----
+  r.head.scale.setScalar(0.92);   // helm in proportion to the body
+  r.head.position.y = 0.86;
+  part(r.head, new THREE.CylinderGeometry(0.24, 0.26, 0.44, 8), blk, 0, 0.04, 0);
+  part(r.head, new THREE.SphereGeometry(0.24, 8, 4, 0, TAU, 0, Math.PI / 2), blk, 0, 0.26, 0);
+  part(r.head, new THREE.BoxGeometry(0.045, 0.05, 0.5), red, 0, 0.5, 0);           // crimson stripe over the crown
+  part(r.head, new THREE.BoxGeometry(0.34, 0.26, 0.1), blk, 0, -0.04, 0.2);        // face slab
+  const brow = part(r.head, new THREE.BoxGeometry(0.4, 0.07, 0.13), blkLt, 0, 0.08, 0.22);
+  brow.rotation.x = 0.25;
+  part(r.head, new THREE.BoxGeometry(0.41, 0.02, 0.135), red, 0, 0.115, 0.215).rotation.x = 0.25; // brow trim
+  for (const s of [-1, 1]) {
+    const eye = part(r.head, new THREE.BoxGeometry(0.12, 0.04, 0.02), glow, s * 0.09, 0.025, 0.255, false);
+    eye.rotation.z = s * -0.3;
+  }
+  part(r.head, new THREE.BoxGeometry(0.26, 0.15, 0.04), blkDk, 0, -0.13, 0.252);   // vent recess
+  [-0.09, -0.03, 0.03, 0.09].forEach((x) => part(r.head, new THREE.BoxGeometry(0.028, 0.15, 0.02), blkLt, x, -0.13, 0.275));
+  part(r.head, new THREE.BoxGeometry(0.3, 0.07, 0.12), blk, 0, -0.24, 0.17);       // chin guard
+  part(r.head, new THREE.CylinderGeometry(0.22, 0.27, 0.08, 8), blkLt, 0, -0.26, -0.01); // gorget
+  for (const s of [-1, 1]) {
+    const horn = part(r.head, new THREE.ConeGeometry(0.055, 0.28, 5), blk, s * 0.19, 0.3, -0.08);
+    horn.rotation.set(-1.0, 0, s * -0.3);
+    part(r.head, new THREE.CylinderGeometry(0.07, 0.07, 0.04, 8), red, s * 0.265, 0.0, -0.02).rotation.z = Math.PI / 2; // ear disc
+  }
+
+  // ---- arms: black sleeves, big spiked pauldrons, red-trimmed spiked bracers, fists ----
+  r.arms.forEach((a, i) => {
+    const s = i ? 1 : -1;
+    a.children[0].material = blk;
+    const pd = part(a, new THREE.BoxGeometry(0.26, 0.14, 0.24), pauld, s * 0.03, 0.03, 0);
+    pd.rotation.z = s * -0.3;
+    const pr = part(a, new THREE.BoxGeometry(0.28, 0.035, 0.26), red, s * 0.045, -0.04, 0);
+    pr.rotation.z = s * -0.3;
+    const pc = part(a, new THREE.BoxGeometry(0.14, 0.06, 0.14), red, s * 0.025, 0.09, 0);
+    pc.rotation.z = s * -0.3;
+    const sp = part(a, new THREE.ConeGeometry(0.05, 0.18, 5), pauld, s * 0.09, 0.15, 0);
+    sp.rotation.z = s * -0.45;
+    // bracer
+    part(a, new THREE.BoxGeometry(0.2, 0.26, 0.2), blk, 0, -0.32, 0);
+    part(a, new THREE.BoxGeometry(0.22, 0.045, 0.22), red, 0, -0.2, 0);
+    part(a, new THREE.BoxGeometry(0.22, 0.045, 0.22), red, 0, -0.44, 0);
+    [-0.26, -0.36].forEach((y) => {
+      const bs = part(a, new THREE.ConeGeometry(0.035, 0.15, 4), blk, s * 0.13, y, -0.03);
+      bs.rotation.z = s * -1.25;
+    });
+    // fist
+    part(a, new THREE.BoxGeometry(0.17, 0.17, 0.17), blkLt, 0, -0.55, 0.01);
+  });
+
+  // ---- legs: black greaves, red-rimmed knee guards, heavy boots with red cuffs ----
+  r.legs.forEach((l) => {
+    l.children[0].material = blk;
+    part(l, new THREE.BoxGeometry(0.23, 0.15, 0.14), red, 0, -0.42, 0.08).rotation.x = 0.2;
+    part(l, new THREE.BoxGeometry(0.17, 0.1, 0.14), blk, 0, -0.42, 0.1).rotation.x = 0.2;
+    part(l, new THREE.BoxGeometry(0.22, 0.24, 0.24), blk, 0, -0.6, 0.03);
+    part(l, new THREE.BoxGeometry(0.24, 0.04, 0.26), red, 0, -0.49, 0.03);   // boot cuff
+    part(l, new THREE.BoxGeometry(0.23, 0.08, 0.3), blkLt, 0, -0.7, 0.06);   // boot toe
+  });
+
+  r.cloak = cape; // the cape is what sways now (the rig's own cloak is hidden)
+
+  hipLantern(r);
+  return r;
 }
 
 // ---------------- the keepers: shared skeleton ----------------
