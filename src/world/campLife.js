@@ -769,93 +769,101 @@ function buildBeach({ scene, b, addCol, updaters, interactables, rand }) {
   }
 
   buildShark({ scene, updaters, interactables, towel: beachAt(-1.0, -0.3) });
-  buildShip({ scene, updaters, pos: beachAt(8.5, -0.8) });
-  buildKraken({ scene, updaters, head: beachAt(11.5, 3.4), ship: beachAt(8.5, -0.8) });
+  const ship = buildShip({ scene, updaters, pos: beachAt(8.5, -0.8) });
+  buildKraken({ scene, updaters, ...ship, head: beachAt(11.5, 3.4) });
 }
-// ---------------- the kraken, lurking off the ship ----------------
-// A horned head that barely breaks the surface, burning red eyes and a hooked beak, a red glow in the
-// water beneath it, and spiked tentacles round it and wrapped up the ship's side. Every half a minute
-// it surges up; every few seconds one arm rears high and slams the water.
-function buildKraken({ scene, updaters, head, ship }) {
-  const skin = lam(0x3a1420);
-  const skinL = lam(0x56192a);
-  const sucker = lam(0xc86a6a);
-  const horn = lam(0x1a0a0e);
-  const eyeM = basic(0xff3a12);
-  const glow = glowTexture('rgba(255,80,30,1)', 'rgba(255,30,0,0)', 64);
+// ---------------- the kraken, beside the ship ----------------
+// A charcoal low-poly kraken off the ship's stern: a low, wide faceted dome that barely breaks the
+// surface, three rows of short crimson spikes over the crown, glowing red eyes under a heavy brow and
+// a hooked beak at the waterline. Three of its arms are wrapped round the ship (over the waist, over
+// the bow, up the stern) and squeeze every few seconds, dragging the ship down and heeling it over;
+// the rest rise round the head, tips curled outwards, and every few seconds one rears high and slams
+// the water. Every half a minute the whole beast surges up.
+function buildKraken({ scene, updaters, ship, rock, head }) {
+  const skin = lam(0x34343b);
+  const skinL = lam(0x45454d);
+  const skinD = lam(0x1e1e22);
+  const red = lam(0xa8282c, { emissive: 0x1a0404 });
+  const redD = lam(0x7a1c20);
+  const eyeM = basic(0xff2a14);
+  const glow = glowTexture('rgba(255,70,30,1)', 'rgba(255,20,0,0)', 64);
   const SEG = 11;
-  const tentacles = [];
+  const arms = [];
+  const ringM = () => basic(0xdfeaf0, { transparent: true, opacity: 0.35, depthWrite: false });
 
-  // one arm: a chain of tapering segments, each jointed to the last; hooks down the outside of the
-  // curl, suckers down the inside. `curl` is how hard it bends over, `r` how thick it is at the root.
-  function tentacle(x, z, len, facing, ph, { r = 0.36, curl = 1 } = {}) {
+  // one arm: a chain of tapering segments jointed to the last. It bends towards its local -x, so the
+  // crimson suckers go down that (inner) side. `profile(i, f)` gives each joint's resting bend.
+  function arm(parent, x, y, z, len, facing, ph, { r = 0.34, grip = false } = {}) {
     const root = new THREE.Group();
-    root.position.set(x, 0, z);
+    root.position.set(x, y, z);
     root.rotation.y = facing;
-    scene.add(root);
-    let parent = root;
+    parent.add(root);
+    let p = root;
     const joints = [];
     const L = len / SEG;
     for (let i = 0; i < SEG; i++) {
       const j = new THREE.Group();
       j.position.y = i ? L : 0;
-      parent.add(j);
-      const r0 = r * (1 - i / SEG) + 0.035;
-      const r1 = r * (1 - (i + 1) / SEG) + 0.035;
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L * 1.06, 7).translate(0, L / 2, 0), i % 2 ? skin : skinL);
+      p.add(j);
+      const r0 = r * (1 - i / SEG) + 0.03;
+      const r1 = r * (1 - (i + 1) / SEG) + 0.03;
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, L * 1.08, 7).translate(0, L / 2, 0), i % 2 ? skin : skinL);
       seg.castShadow = true;
       j.add(seg);
-      if (i % 2 && i < SEG - 1) {
-        const s = new THREE.Mesh(new THREE.SphereGeometry(r0 * 0.42, 5, 4), sucker);
-        s.position.set(r0 * 0.85, L / 2, 0);
-        s.scale.set(0.45, 1, 1);
-        j.add(s);
-        const h = new THREE.Mesh(new THREE.ConeGeometry(r0 * 0.32, r0 * 1.3, 4), horn);
-        h.position.set(-r0 * 0.95, L * 0.55, 0);
-        h.rotation.z = Math.PI / 2 + 0.5; // hooked back down the arm
-        j.add(h);
+      if (i < SEG - 1) {
+        // a crimson sucker on the inside of the curl, two on the thicker segments
+        const n = r0 > 0.2 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const s = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.42, r0 * 0.42, r0 * 0.3, 7).rotateZ(Math.PI / 2), red);
+          s.position.set(-r0 * 0.86, L * (n === 2 ? 0.28 + k * 0.45 : 0.5), 0);
+          j.add(s);
+          const c = new THREE.Mesh(new THREE.CylinderGeometry(r0 * 0.2, r0 * 0.2, r0 * 0.32, 6).rotateZ(Math.PI / 2), redD);
+          c.position.copy(s.position).x -= 0.012;
+          j.add(c);
+        }
       }
       joints.push(j);
-      parent = j;
+      p = j;
     }
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.62, 18).rotateX(-Math.PI / 2), basic(0xdfeaf0, { transparent: true, opacity: 0.35, depthWrite: false }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.58, 18).rotateX(-Math.PI / 2), ringM());
     scene.add(ring);
-    tentacles.push({ root, joints, ph, ring, len, curl, x, z, lash: -1 });
+    arms.push({ root, joints, ph, ring, grip, len, x, z, lash: -1, whip: 0 });
   }
 
-  // the head: a horned, ridged dome, eyes and beak turned towards the camp
+  // ---- the head, where it always lurked, eyes and beak turned towards the camp ----
+  const headAt = head;
   const H = new THREE.Group();
-  H.position.set(head.x, 0, head.z);
+  H.position.set(headAt.x, 0, headAt.z);
   H.rotation.y = faceScreen(-0.588, -0.809);
   scene.add(H);
+
+  // the head: the original kraken's proportions, a low wide faceted dome that barely breaks the
+  // surface, a heavy brow, the eyes and beak right at the waterline; now charcoal, with three rows
+  // of short crimson spikes running back over the crown
+  const MS = [2.1, 1.5, 2.3];
+  const mantle = new THREE.Group();
+  H.add(mantle);
   const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), skin);
-  dome.scale.set(2.1, 1.5, 2.3);
+  dome.scale.set(...MS);
   dome.castShadow = true;
-  H.add(dome);
+  mantle.add(dome);
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const b of [-0.4, 0, 0.4]) {
+    for (let th = -1.25; th <= 0.55; th += 0.3) {
+      const cb = Math.cos(b);
+      const pnt = new THREE.Vector3(MS[0] * Math.sin(b), MS[1] * cb * Math.cos(th), MS[2] * cb * Math.sin(th));
+      const nrm = new THREE.Vector3(Math.sin(b) / MS[0], (cb * Math.cos(th)) / MS[1], (cb * Math.sin(th)) / MS[2]).normalize();
+      const h = (0.24 + 0.2 * Math.cos(th)) * (b ? 0.8 : 1);
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.09 + h * 0.12, h, 4), red);
+      sp.position.copy(pnt).addScaledVector(nrm, h * 0.25);
+      sp.quaternion.setFromUnitVectors(up, nrm);
+      mantle.add(sp);
+    }
+  }
   const brow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 0), skinL);
   brow.position.set(0, 0.75, 1.5);
   brow.scale.set(2.6, 0.55, 1);
   H.add(brow);
-  for (let k = 0; k < 7; k++) {
-    // a ridge of horns down the back of the head, longest in the middle
-    const hn = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6 + (3 - Math.abs(k - 3)) * 0.22, 5), horn);
-    hn.position.set(0, 1.35 - Math.abs(k - 3) * 0.1, 1.0 - k * 0.45);
-    hn.rotation.x = -0.5;
-    H.add(hn);
-  }
-  for (const sx of [-1, 1]) {
-    const hn = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.1, 5), horn);
-    hn.position.set(sx * 1.25, 1.0, 1.0);
-    hn.rotation.set(-0.3, 0, -sx * 0.7);
-    H.add(hn);
-  }
-  // a hooked beak, open, just at the waterline
-  for (const sy of [1, -1]) {
-    const bk = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 4), horn);
-    bk.position.set(0, -0.05 + sy * 0.18, 2.2);
-    bk.rotation.x = Math.PI / 2 + sy * 0.35;
-    H.add(bk);
-  }
   const eyes = [];
   for (const sx of [-1, 1]) {
     const e = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), eyeM);
@@ -863,31 +871,83 @@ function buildKraken({ scene, updaters, head, ship }) {
     e.scale.set(1.25, 0.6, 0.6);
     e.rotation.z = sx * 0.35; // slanted, angry
     H.add(e);
-    const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.06), basic(0x050202));
-    pupil.position.set(sx * 0.85, 0.42, 2.17);
-    H.add(pupil);
     const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     h.scale.set(1.5, 1.5, 1);
     e.add(h);
-    eyes.push({ e, pupil, h });
+    eyes.push({ e, h });
   }
-  // a red glow in the water underneath it
-  const under = new THREE.Mesh(new THREE.CircleGeometry(5.5, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow, color: 0xff2a10, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-  under.position.set(head.x, WATER_Y + 0.04, head.z);
+  // a hooked beak, open, just at the waterline
+  for (const sy of [1, -1]) {
+    const bk = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 4), skinD);
+    bk.position.set(0, -0.05 + sy * 0.18, 2.2);
+    bk.rotation.x = Math.PI / 2 + sy * 0.35;
+    H.add(bk);
+  }
+  // a red glow in the water round it
+  const under = new THREE.Mesh(new THREE.CircleGeometry(5, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glow, color: 0xff2a10, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  under.position.set(headAt.x, WATER_Y + 0.04, headAt.z);
   scene.add(under);
 
-  // nine arms in a ring round the head, and three up the ship's side and over its rail
+  // ---- three arms wrapped round the ship: built in the ship's frame (bow +x, beam z), so they ride
+  // its swell. Each is a tapering tube along a path: up out of the sea, round the hull and over the
+  // rails, across the deck, tip curled. The sea is at about y = -0.29 here, the waist deck at 0.9,
+  // the quarterdeck at 1.28 with the stern cabin on it (x -2.5..-1.35, z +-0.6).
+  const wraps = [];
+  function wrapArm(pts, r0, r1, ph) {
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+    const N = 60;
+    const R = 7;
+    const geo = new THREE.TubeGeometry(curve, N, 1, R, false);
+    const pos = geo.attributes.position;
+    const c = new THREE.Vector3();
+    const v = new THREE.Vector3();
+    for (let i = 0; i <= N; i++) {
+      curve.getPointAt(i / N, c);
+      const rr = r0 + (r1 - r0) * Math.pow(i / N, 0.9);
+      for (let j = 0; j <= R; j++) {
+        const n = i * (R + 1) + j;
+        v.fromBufferAttribute(pos, n).sub(c).multiplyScalar(rr).add(c);
+        pos.setXYZ(n, v.x, v.y, v.z);
+      }
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, skin);
+    mesh.castShadow = true;
+    rock.add(mesh);
+    // crimson suckers down the inside, facing the hull
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 3; i < N - 2; i += 3) {
+      const f = i / N;
+      curve.getPointAt(f, c);
+      const rr = r0 + (r1 - r0) * Math.pow(f, 0.9);
+      const inward = new THREE.Vector3(c.x, 0.35, 0).sub(c).normalize();
+      const sk = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.45, rr * 0.45, rr * 0.35, 7), red);
+      sk.position.copy(c).addScaledVector(inward, rr * 0.82);
+      sk.quaternion.setFromUnitVectors(up, inward);
+      rock.add(sk);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.58, 18).rotateX(-Math.PI / 2), ringM());
+    scene.add(ring);
+    wraps.push({ at: new THREE.Vector3(...pts[1]), ring, ph });
+  }
+  // across the waist, from the camera's side over to the far side and down into the sea
+  wrapArm([[-0.1, -1.4, -2.0], [-0.2, -0.3, -1.5], [-0.25, 0.5, -1.3], [-0.3, 1.02, -1.12], [-0.33, 1.14, -0.65], [-0.36, 1.1, 0], [-0.4, 1.14, 0.65], [-0.43, 1.02, 1.12], [-0.45, 0.45, 1.32], [-0.45, -0.3, 1.42], [-0.4, -1.3, 1.75]], 0.3, 0.13, 0.2);
+  // over the forward waist from the far side, the tip curling against the hull on the camera's side
+  wrapArm([[1.35, -1.4, 2.0], [1.2, -0.35, 1.5], [1.1, 0.45, 1.28], [1.05, 1.02, 1.1], [1.0, 1.14, 0.6], [0.95, 1.1, 0], [0.9, 1.12, -0.6], [0.86, 1.02, -1.08], [0.85, 0.55, -1.26], [0.9, 0.15, -1.3], [1.02, 0.02, -1.18], [1.1, 0.2, -1.08], [1.05, 0.35, -1.12]], 0.28, 0.05, 1.7);
+  // up the stern, over the rail and along the quarterdeck beside the cabin, tip curled up
+  wrapArm([[-3.7, -1.4, -1.3], [-3.1, -0.3, -1.05], [-2.8, 0.7, -0.92], [-2.68, 1.45, -0.86], [-2.4, 1.6, -0.82], [-2.0, 1.48, -0.8], [-1.6, 1.45, -0.8], [-1.25, 1.5, -0.74], [-1.05, 1.68, -0.6], [-1.15, 1.85, -0.45], [-1.3, 1.82, -0.52]], 0.3, 0.05, 3.1);
+
+  // ---- nine arms in a ring round the head; these rear up and slam the water ----
+  // (none straight in front of its face, so they don't hide it)
+  const fw = S(-0.588, -0.809);
+  const frontA = Math.atan2(fw.z, fw.x);
   for (let k = 0; k < 9; k++) {
     const a = (k / 9) * TAU + 0.3;
-    const d = 3.0 + (k % 2) * 0.9;
-    tentacle(head.x + Math.cos(a) * d, head.z + Math.sin(a) * d, 4.6 + (k % 3) * 0.9, a + Math.PI / 2, k * 1.3, { r: 0.4 + (k % 2) * 0.08 });
+    if (Math.abs(Math.atan2(Math.sin(a - frontA), Math.cos(a - frontA))) < 0.55) continue;
+    const d = 2.7 + (k % 2) * 0.7;
+    // tips curl outwards, away from the head
+    arm(scene, headAt.x + Math.cos(a) * d, 0, headAt.z + Math.sin(a) * d, 3.8 + (k % 3) * 0.7, Math.PI - a, k * 1.3, { r: 0.34 + (k % 2) * 0.06 });
   }
-  for (const [ox, oz, f, len] of [
-    [1.6, 1.4, 0.6, 5.2],
-    [-1.4, 2.0, 2.4, 5.6],
-    [0.2, -1.9, 4.2, 4.8],
-  ])
-    tentacle(ship.x + ox, ship.z + oz, len, f, 7 + ox, { r: 0.3, curl: 1.8 });
 
   // splashes where an arm slams down: a spreading ring and a burst of droplets
   const splashes = [];
@@ -909,59 +969,92 @@ function buildKraken({ scene, updaters, head, ship }) {
     splashes.push({ ring, drops, life: 1.4 });
   }
 
-  const PERIOD = 30;
-  const LASH = 1.6; // seconds an arm takes to rear up and slam down
+  const RISE = 30;    // the whole beast surges up every half a minute
+  const SQUEEZE = 9;  // the arms on the ship squeeze every few seconds
+  const LASH = 1.6;   // seconds a free arm takes to rear up and slam down
   let nextLash = 3;
-  const tip = new THREE.Vector3();
+  const pull = (ship.userData.pull = { y: 0, roll: 0, pitch: 0 });
+  const wp = new THREE.Vector3();
   updaters.push((dt, t) => {
-    // 0 = lurking low, 1 = fully risen; a slow swell up and back down each period
-    const ph = (t % PERIOD) / PERIOD;
-    const rise = ph < 0.5 ? 0 : Math.sin(((ph - 0.5) / 0.5) * Math.PI);
+    // k: 0.35 lurking, up to 1 fully risen
+    const rp = (t % RISE) / RISE;
+    const rise = rp < 0.5 ? 0 : Math.sin(((rp - 0.5) / 0.5) * Math.PI);
     const k = 0.35 + 0.65 * rise * rise * (3 - 2 * rise);
-    H.position.y = WATER_Y - 1.2 + k * 0.75 + Math.sin(t * 0.9) * 0.06;
+    // s: 0 resting, 1 at the height of a squeeze on the ship
+    const sp = (t % SQUEEZE) / SQUEEZE;
+    const s = sp < 0.55 ? 0 : Math.pow(Math.sin(((sp - 0.55) / 0.45) * Math.PI), 2);
+    const shudder = Math.sin(t * 17) * 0.015 * s;
+    pull.y = -0.25 * s;
+    pull.pitch = 0.09 * s + shudder; // dragged down by the stern, the end it holds
+    pull.roll = -0.06 * s + shudder;
+
+    H.position.y = WATER_Y - 0.35 + k * 0.4 + s * 0.1 + Math.sin(t * 0.9) * 0.06;
     H.rotation.z = Math.sin(t * 0.5) * 0.05;
+    H.rotation.x = -0.08 - s * 0.05; // face tipped up a little towards the camp
     under.material.opacity = 0.25 + 0.25 * k + Math.sin(t * 2.3) * 0.06;
-    for (const { e, pupil, h } of eyes) {
+    for (const { e, h } of eyes) {
       const blink = Math.sin(t * 0.6) > 0.985 ? 0.1 : 1;
-      e.scale.y = 0.6 * blink;
-      pupil.scale.y = blink;
-      h.material.opacity = (0.6 + 0.4 * k + Math.sin(t * 4) * 0.08) * blink;
+      e.scale.y = 0.6 * blink * (1 - 0.2 * s);
+      h.material.opacity = (0.6 + 0.4 * Math.max(k, s) + Math.sin(t * 4) * 0.08) * blink;
     }
-    // every few seconds one arm rears up and slams the water
+
+    // every few seconds one free arm rears up and slams the water
     if (t > nextLash) {
-      const tn = tentacles[Math.floor(Math.random() * tentacles.length)];
-      if (tn.lash < 0) tn.lash = 0;
+      const free = arms.filter((a) => !a.grip && a.lash < 0);
+      if (free.length) free[Math.floor(Math.random() * free.length)].lash = 0;
       nextLash = t + 3 + Math.random() * 3;
     }
-    for (const tn of tentacles) {
-      let rear = 0;
-      if (tn.lash >= 0) {
-        tn.lash += dt / LASH;
-        const f = tn.lash;
-        // rise straight and tall, hang, then whip over and down
-        rear = f < 0.55 ? Math.sin((f / 0.55) * Math.PI * 0.5) : 1 - (f - 0.55) / 0.45;
-        const whip = f < 0.55 ? 0 : (f - 0.55) / 0.45;
-        if (f >= 1) {
-          tn.lash = -1;
-          tn.joints.at(-1).getWorldPosition(tip);
-          splash(tip.x, tip.z);
+
+    for (const a of arms) {
+      if (a.grip) {
+        // hug the hull, then hook hard over the rail; a squeeze tightens the hook
+        a.joints.forEach((j, i) => {
+          const f = i / SEG;
+          const hook = f < 0.62 ? 0.035 : 0.44 + (f > 0.85 ? 0.3 : 0) + 0.1 * s;
+          j.rotation.z = hook + Math.sin(t * 1.1 + a.ph - i * 0.5) * 0.025 * (1 - s);
+          j.rotation.x = Math.sin(t * 0.8 + a.ph * 1.3 - i * 0.3) * 0.02 * f;
+        });
+      } else {
+        let rear = 0;
+        if (a.lash >= 0) {
+          a.lash += dt / LASH;
+          const f = a.lash;
+          // rise straight and tall, hang, then whip over and down
+          rear = f < 0.55 ? Math.sin((f / 0.55) * Math.PI * 0.5) : 1 - (f - 0.55) / 0.45;
+          a.whip = f < 0.55 ? 0 : (f - 0.55) / 0.45;
+          if (f >= 1) {
+            a.lash = -1;
+            a.whip = 0;
+            a.joints.at(-1).getWorldPosition(wp);
+            splash(wp.x, wp.z);
+          }
         }
-        tn.whip = whip;
-      } else tn.whip = 0;
-      tn.root.position.y = WATER_Y - 0.3 - (1 - Math.max(k, rear)) * tn.len * 0.6;
-      tn.joints.forEach((j, i) => {
-        const f = i / SEG;
-        const sway = Math.sin(t * 1.3 + tn.ph - i * 0.45) * (0.1 + f * 0.2);
-        const curl = 0.06 + f * (0.24 + 0.18 * k) * tn.curl;
-        // rearing straightens the arm; the whip throws it over, hardest at the tip
-        j.rotation.z = curl * (1 - rear) + sway * (1 - rear * 0.7) + tn.whip * (0.25 + f * 0.35);
-        j.rotation.x = Math.sin(t * 0.7 + tn.ph * 1.7 - i * 0.3) * 0.09 * f;
-      });
-      const w = (t * 0.7 + tn.ph) % 1;
-      tn.ring.position.set(tn.x, WATER_Y + 0.03, tn.z);
-      tn.ring.scale.setScalar(1 + w * 1.8);
-      tn.ring.material.opacity = 0.4 * (1 - w) * (0.4 + 0.6 * Math.max(k, rear));
+        a.root.position.y = WATER_Y - 0.35 - (1 - Math.max(k, rear)) * a.len * 0.28;
+        a.joints.forEach((j, i) => {
+          const f = i / SEG;
+          const sway = Math.sin(t * 1.3 + a.ph - i * 0.45) * (0.1 + f * 0.2);
+          const curl = 0.06 + f * (0.24 + 0.18 * k) + f * f * f * 0.9; // tips rolled tight
+          j.rotation.z = curl * (1 - rear) + sway * (1 - rear * 0.7) + a.whip * (0.25 + f * 0.35);
+          j.rotation.x = Math.sin(t * 0.7 + a.ph * 1.7 - i * 0.3) * 0.09 * f;
+        });
+      }
+      // foam ring where the arm leaves the water
+      a.root.getWorldPosition(wp);
+      const w = (t * 0.7 + a.ph) % 1;
+      a.ring.position.set(wp.x, WATER_Y + 0.03, wp.z);
+      a.ring.scale.setScalar(1 + w * 1.8);
+      a.ring.material.opacity = 0.4 * (1 - w) * (0.4 + 0.6 * Math.max(k, s));
     }
+
+    for (const w of wraps) {
+      wp.copy(w.at);
+      rock.localToWorld(wp);
+      const f = (t * 0.7 + w.ph) % 1;
+      w.ring.position.set(wp.x, WATER_Y + 0.03, wp.z);
+      w.ring.scale.setScalar(1 + f * 1.6 + s * 0.8);
+      w.ring.material.opacity = 0.45 * (1 - f) * (0.5 + 0.5 * s);
+    }
+
     for (const sp of splashes) {
       sp.life -= dt;
       const f = 1 - sp.life / 1.4;
@@ -1305,12 +1398,16 @@ function buildShip({ scene, updaters, pos }) {
   ship.scale.setScalar(1.1);
   scene.add(ship);
 
+  // the kraken (buildKraken) drags on it through ship.userData.pull
+  ship.userData.pull = { y: 0, roll: 0, pitch: 0 };
   updaters.push((dt, t) => {
-    ship.position.y = WATER_Y + 0.32 + Math.sin(t * 0.8) * 0.06;
-    rock.rotation.x = Math.sin(t * 0.7) * 0.04; // roll
-    rock.rotation.z = Math.sin(t * 0.5 + 1) * 0.02; // pitch
+    const pull = ship.userData.pull;
+    ship.position.y = WATER_Y + 0.32 + Math.sin(t * 0.8) * 0.06 + pull.y;
+    rock.rotation.x = Math.sin(t * 0.7) * 0.04 + pull.roll; // roll
+    rock.rotation.z = Math.sin(t * 0.5 + 1) * 0.02 + pull.pitch; // pitch
     flag.rotation.y = Math.sin(t * 3.2) * 0.16;
   });
+  return { ship, rock };
 }
 
 // Nibbles, a chubby little shark: two minutes on the sand, then two minutes cruising the water, and round again.

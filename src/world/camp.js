@@ -813,19 +813,22 @@ function buildLandmarks(scene, heightAt) {
     });
   }
 
-  // Forge of Creation: a squat workshop with a glowing chimney
+  // Forge of Creation: a squat workshop with a glowing chimney, set back in the eastern trees and
+  // smaller than the others, so the treetops hide its walls and only the roof, the chimney's ember
+  // and the glowing mouth show through (out in the open by the bay it read as a black box)
   {
     const { x, z, y } = base(byId.forge);
-    b.add(new THREE.BoxGeometry(6, 3.2, 4.5), stone, { pos: [x, y + 1.6, z], rot: [0, Math.PI / 4, 0], grad: 0.4 });
-    const r = new THREE.CylinderGeometry(3.4, 3.4, 6.4, 3).rotateX(-Math.PI / 2);
-    b.add(r, roof, { pos: [x, y + 4.3, z], rot: [0, Math.PI / 4 + Math.PI / 2, 0], scale: [1, 0.55, 1] });
-    b.add(new THREE.BoxGeometry(1.2, 7, 1.2), stoneD, { pos: [x + 1.6, y + 4.5, z + 1.6] });
-    const ember = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 1), glowMat(0xff7a2e));
-    ember.position.set(x + 1.6, y + 8.1, z + 1.6);
+    const k0 = 0.62;
+    b.add(new THREE.BoxGeometry(6 * k0, 3.2 * k0, 4.5 * k0), stone, { pos: [x, y + 1.6 * k0, z], rot: [0, Math.PI / 4, 0], grad: 0.4 });
+    const r = new THREE.CylinderGeometry(3.4 * k0, 3.4 * k0, 6.4 * k0, 3).rotateX(-Math.PI / 2);
+    b.add(r, roof, { pos: [x, y + 4.3 * k0, z], rot: [0, Math.PI / 4 + Math.PI / 2, 0], scale: [1, 0.55, 1] });
+    b.add(new THREE.BoxGeometry(1.2 * k0, 7 * k0, 1.2 * k0), stoneD, { pos: [x + 1.6 * k0, y + 4.5 * k0, z + 1.6 * k0] });
+    const ember = new THREE.Mesh(new THREE.BoxGeometry(1 * k0, 0.3 * k0, 1 * k0), glowMat(0xff7a2e));
+    ember.position.set(x + 1.6 * k0, y + 8.1 * k0, z + 1.6 * k0);
     scene.add(ember);
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 0.1), glowMat(0xd76b35));
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(1.4 * k0, 1.2 * k0, 0.1), glowMat(0xd76b35));
     const f = S(-1, -0.2);
-    mouth.position.set(x + f.x * 2.6, y + 0.9, z + f.z * 2.6);
+    mouth.position.set(x + f.x * 2.6 * k0, y + 0.9 * k0, z + f.z * 2.6 * k0);
     mouth.rotation.y = Math.PI / 4;
     scene.add(mouth);
     updaters.push((dt, t) => {

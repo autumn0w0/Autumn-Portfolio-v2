@@ -241,7 +241,7 @@ export class Player {
     if (!acc) return;
     const r = this.rig;
     const C = acc.color || 0xffd257;
-    const metal = new THREE.MeshLambertMaterial({ color: 0x0d0c0f, flatShading: true }); // black, to match the wanderer's armour
+    const metal = new THREE.MeshLambertMaterial({ color: 0xb4b8c0, flatShading: true }); // silver, to match the wanderer's armour
     const gold = new THREE.MeshLambertMaterial({ color: PAL.gold, flatShading: true });
     const glowM = new THREE.MeshBasicMaterial({ color: C, toneMapped: false });
     const put = (parent, geo, m, x, y, z) => {
@@ -253,11 +253,12 @@ export class Player {
       return o;
     };
     if (acc.type === 'Armor') {
-      for (const s of [-1, 1]) {
-        const pad = put(r.torso, new THREE.SphereGeometry(0.2, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), metal, s * 0.33, 0.66, 0);
-        pad.scale.set(1.1, 0.8, 1.1);
-        put(r.torso, new THREE.TorusGeometry(0.19, 0.022, 4, 14), glowM, s * 0.33, 0.66, 0).rotation.x = Math.PI / 2;
-      }
+      // Sir Wade's angled shoulder plates (on the arms, so they move with them), edged with the accessory's glow
+      r.arms.forEach((arm, i) => {
+        const s = i ? 1 : -1;
+        put(arm, new THREE.BoxGeometry(0.26, 0.13, 0.26), metal, s * 0.03, 0.05, 0).rotation.z = s * -0.35;
+        put(arm, new THREE.BoxGeometry(0.275, 0.025, 0.275), glowM, s * 0.045, -0.02, 0).rotation.z = s * -0.35;
+      });
       put(r.torso, new THREE.BoxGeometry(0.3, 0.32, 0.05), metal, 0, 0.36, 0.25);
       put(r.torso, new THREE.BoxGeometry(0.05, 0.22, 0.02), glowM, 0, 0.38, 0.28);
     } else if (acc.type === 'Talisman') {

@@ -425,12 +425,12 @@ export function buildWanderer() {
     if (t === 'TorusGeometry' || t === 'SphereGeometry' || (g && (g.openEnded || g.radiusBottom === 0.42))) c.visible = false;
   });
 
-  const blk = lam(0x1c1b1f);                          // main armor, near-black
-  const blkLt = lam(0x2a282d);                        // lighter plates / grille bars
-  const blkDk = lam(0x0d0c0f);                        // recesses
+  const blk = lam(0xb4b8c0, { emissive: 0x15171a });  // main armor: silver
+  const blkLt = lam(0xdde1e7, { emissive: 0x1a1c1f }); // brighter plates / grille bars: polished silver
+  const blkDk = lam(0x3a3d44);                        // recesses: gunmetal
   const red = lam(0xa3262a, { emissive: 0x1a0505 });  // trim and cape
   const glow = basic(0xff2a1c);                       // eyes
-  const pauld = lam(0x050506);                        // shoulder pads: true black, so the light doesn't turn them grey
+  const pauld = lam(0xb4b8c0, { emissive: 0x15171a }); // shoulder pads: silver
 
   r.torso.scale.set(1.16, 1, 1.12);
 
@@ -492,52 +492,68 @@ export function buildWanderer() {
   part(cape, collarGeo, lam(0xa3262a, { emissive: 0x1a0505, side: THREE.DoubleSide }), 0, 0.07, 0);
   part(cape, new THREE.CylinderGeometry(0.305, 0.305, 0.03, 12, 1, true, Math.PI * 0.62, Math.PI * 0.76), lam(0x0d0c0f, { side: THREE.DoubleSide }), 0, 0.0, 0); // dark seam
 
-  // ---- great helm: black dome, crimson stripe, vented visor, glowing eyes, backswept horns ----
-  r.head.scale.setScalar(0.92);   // helm in proportion to the body
+  // ---- head: a deep crimson hood (the cape's colour) with a silver edge, over an angled silver mask ----
+  r.head.scale.setScalar(1);
   r.head.position.y = 0.86;
-  part(r.head, new THREE.CylinderGeometry(0.24, 0.26, 0.44, 8), blk, 0, 0.04, 0);
-  part(r.head, new THREE.SphereGeometry(0.24, 8, 4, 0, TAU, 0, Math.PI / 2), blk, 0, 0.26, 0);
-  part(r.head, new THREE.BoxGeometry(0.045, 0.05, 0.5), red, 0, 0.5, 0);           // crimson stripe over the crown
-  part(r.head, new THREE.BoxGeometry(0.34, 0.26, 0.1), blk, 0, -0.04, 0.2);        // face slab
-  const brow = part(r.head, new THREE.BoxGeometry(0.4, 0.07, 0.13), blkLt, 0, 0.08, 0.22);
-  brow.rotation.x = 0.25;
-  part(r.head, new THREE.BoxGeometry(0.41, 0.02, 0.135), red, 0, 0.115, 0.215).rotation.x = 0.25; // brow trim
-  for (const s of [-1, 1]) {
-    const eye = part(r.head, new THREE.BoxGeometry(0.12, 0.04, 0.02), glow, s * 0.09, 0.025, 0.255, false);
-    eye.rotation.z = s * -0.3;
-  }
-  part(r.head, new THREE.BoxGeometry(0.26, 0.15, 0.04), blkDk, 0, -0.13, 0.252);   // vent recess
-  [-0.09, -0.03, 0.03, 0.09].forEach((x) => part(r.head, new THREE.BoxGeometry(0.028, 0.15, 0.02), blkLt, x, -0.13, 0.275));
-  part(r.head, new THREE.BoxGeometry(0.3, 0.07, 0.12), blk, 0, -0.24, 0.17);       // chin guard
-  part(r.head, new THREE.CylinderGeometry(0.22, 0.27, 0.08, 8), blkLt, 0, -0.26, -0.01); // gorget
-  for (const s of [-1, 1]) {
-    const horn = part(r.head, new THREE.ConeGeometry(0.055, 0.28, 5), blk, s * 0.19, 0.3, -0.08);
-    horn.rotation.set(-1.0, 0, s * -0.3);
-    part(r.head, new THREE.CylinderGeometry(0.07, 0.07, 0.04, 8), red, s * 0.265, 0.0, -0.02).rotation.z = Math.PI / 2; // ear disc
-  }
+  const hoodM = lam(0xa3262a, { emissive: 0x1a0505, side: THREE.DoubleSide }); // same crimson as the cape
+  const hoodIn = lam(0x2a0a0c, { side: THREE.BackSide });
+  // hood shell: a sphere open at the front (front is +z)
+  const hoodGeo = new THREE.SphereGeometry(0.27, 12, 9, Math.PI / 2 + 0.75, TAU - 1.5, 0, Math.PI * 0.78);
+  const hood = part(r.head, hoodGeo, hoodM, 0, 0.01, -0.03);
+  hood.scale.set(1, 1.1, 1.08);
+  const hoodShade = part(r.head, hoodGeo, hoodIn, 0, 0.01, -0.03);
+  hoodShade.scale.set(0.98, 1.08, 1.06);
+  // the hood's point, falling back
+  const point = part(r.head, new THREE.ConeGeometry(0.13, 0.3, 7), hoodM, 0, 0.14, -0.22);
+  point.rotation.x = -1.15;
+  // cowl draped round the neck and onto the shoulders
+  part(r.head, new THREE.CylinderGeometry(0.22, 0.36, 0.2, 12, 1, true), hoodM, 0, -0.27, -0.01);
+  // silver edge round the hood's opening
+  const edge = part(r.head, new THREE.TorusGeometry(0.205, 0.018, 4, 18, Math.PI * 1.3), blkLt, 0, 0.02, 0.17);
+  edge.rotation.z = -Math.PI * 0.15; // arc over the top and down to the cheeks
+  edge.scale.set(1, 1.12, 1);
+  // shadow inside the hood, behind the mask
+  part(r.head, new THREE.SphereGeometry(0.19, 8, 6), hoodIn, 0, -0.02, 0.04);
 
-  // ---- arms: black sleeves, big spiked pauldrons, red-trimmed spiked bracers, fists ----
+  // the mask: two angled silver plates meeting at a centre ridge with a pointed chin. Each plate
+  // has four vertical slits (dark, a thin crimson glow inside: these are the eyes), and a crimson
+  // V crest sweeps from the temples down to a point between them.
+  for (const s of [-1, 1]) {
+    const cheek = part(r.head, new THREE.BoxGeometry(0.15, 0.28, 0.04), blkLt, s * 0.07, -0.03, 0.15);
+    cheek.rotation.y = s * 0.4;
+    for (let k = 0; k < 4; k++) {
+      const x = -s * 0.045 + s * k * 0.03; // from the centre outwards
+      const slit = part(cheek, new THREE.BoxGeometry(0.016, 0.12 - k * 0.012, 0.02), blkDk, x, -0.03 + k * 0.004, 0.022);
+      slit.rotation.z = -s * 0.12; // leaning in towards the chin
+      part(slit, new THREE.BoxGeometry(0.006, 0.09 - k * 0.012, 0.02), glow, 0, 0.005, 0.006, false);
+    }
+    // crest wing: rising from the centre to the temple, with a swept tip
+    const wing = part(cheek, new THREE.BoxGeometry(0.13, 0.028, 0.025), red, 0.005 * s, 0.085, 0.024);
+    wing.rotation.z = s * 0.38;
+    const tipW = part(cheek, new THREE.ConeGeometry(0.02, 0.07, 4), red, s * 0.07, 0.12, 0.024);
+    tipW.rotation.z = -s * 0.5;
+  }
+  part(r.head, new THREE.BoxGeometry(0.022, 0.29, 0.04), blk, 0, -0.03, 0.185);                    // centre ridge
+  const vPoint = part(r.head, new THREE.ConeGeometry(0.03, 0.08, 4), red, 0, 0.04, 0.2);           // the V's point
+  vPoint.rotation.z = Math.PI;
+  vPoint.scale.z = 0.5;
+  const chin = part(r.head, new THREE.ConeGeometry(0.11, 0.1, 4), blkLt, 0, -0.215, 0.15);
+  chin.rotation.set(Math.PI, Math.PI / 4, 0);
+  chin.scale.z = 0.55;
+
+  // ---- arms: Sir Wade's angled pauldrons (silver over a crimson rim), vambraces, gauntlets ----
   r.arms.forEach((a, i) => {
     const s = i ? 1 : -1;
-    a.children[0].material = blk;
-    const pd = part(a, new THREE.BoxGeometry(0.26, 0.14, 0.24), pauld, s * 0.03, 0.03, 0);
-    pd.rotation.z = s * -0.3;
-    const pr = part(a, new THREE.BoxGeometry(0.28, 0.035, 0.26), red, s * 0.045, -0.04, 0);
-    pr.rotation.z = s * -0.3;
-    const pc = part(a, new THREE.BoxGeometry(0.14, 0.06, 0.14), red, s * 0.025, 0.09, 0);
-    pc.rotation.z = s * -0.3;
-    const sp = part(a, new THREE.ConeGeometry(0.05, 0.18, 5), pauld, s * 0.09, 0.15, 0);
-    sp.rotation.z = s * -0.45;
-    // bracer
-    part(a, new THREE.BoxGeometry(0.2, 0.26, 0.2), blk, 0, -0.32, 0);
-    part(a, new THREE.BoxGeometry(0.22, 0.045, 0.22), red, 0, -0.2, 0);
-    part(a, new THREE.BoxGeometry(0.22, 0.045, 0.22), red, 0, -0.44, 0);
-    [-0.26, -0.36].forEach((y) => {
-      const bs = part(a, new THREE.ConeGeometry(0.035, 0.15, 4), blk, s * 0.13, y, -0.03);
-      bs.rotation.z = s * -1.25;
-    });
-    // fist
-    part(a, new THREE.BoxGeometry(0.17, 0.17, 0.17), blkLt, 0, -0.55, 0.01);
+    a.children[0].material = blkDk;
+    const pd = part(a, new THREE.BoxGeometry(0.24, 0.12, 0.24), pauld, s * 0.03, 0.03, 0);
+    pd.rotation.z = s * -0.35;
+    part(a, new THREE.BoxGeometry(0.255, 0.03, 0.255), red, s * 0.04, -0.035, 0).rotation.z = s * -0.35;
+    // vambrace with crimson bands
+    part(a, new THREE.BoxGeometry(0.17, 0.22, 0.18), blk, 0, -0.36, 0);
+    part(a, new THREE.BoxGeometry(0.19, 0.035, 0.2), red, 0, -0.26, 0);
+    part(a, new THREE.BoxGeometry(0.19, 0.035, 0.2), red, 0, -0.46, 0);
+    // gauntlet
+    part(a, new THREE.BoxGeometry(0.15, 0.15, 0.15), blkLt, 0, -0.55, 0.01);
   });
 
   // ---- legs: black greaves, red-rimmed knee guards, heavy boots with red cuffs ----

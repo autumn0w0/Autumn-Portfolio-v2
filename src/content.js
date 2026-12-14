@@ -885,7 +885,7 @@ export const locations = [
     open: true,
     blurb: 'A blacksmith’s forge where every skill is a piece of crafted gear.',
     road: [22.83, 7.42],
-    landmark: [27.58, 8.96], // further out than the others: the bay beside it hides nothing
+    landmark: [26.4, 1.6], // out past the end of the road, in the trees (further up it stood in the bay)
     map: [17, 0],
     torch: true,
   },
